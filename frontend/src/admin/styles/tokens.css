@@ -1,0 +1,190 @@
+.admin-shell {
+  --bg: #020812;
+  --panel: #030b18;
+  --panel-soft: #071325;
+  --line: rgba(118, 134, 168, 0.13);
+  --text: #f4f7ff;
+  --muted: #9ba7bd;
+  --muted-soft: #68738a;
+  --primary: #6f4dff;
+  --primary-2: #9d6bff;
+  --active: #20154f;
+  --active-border: rgba(135, 98, 255, 0.52);
+
+  --success: #22c55e;
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --danger: #f43f5e;
+  --danger-soft: rgba(244, 63, 94, 0.14);
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.16);
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.14);
+  --neutral: #94a3b8;
+  --neutral-soft: rgba(148, 163, 184, 0.14);
+  --purple: #9d6bff;
+  --purple-soft: rgba(157, 107, 255, 0.16);
+  --text-success: #4ade80;
+  --text-danger: #fda4af;
+  --text-warning: #fcd34d;
+  --text-info: #7dd3fc;
+  --text-purple: #c4b5fd;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 16px;
+  --sidebar-w: 264px;
+  --topbar-h: 64px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --card-glow: 0 12px 40px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary);
+
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+.admin-shell[data-theme='light'] {
+  --bg: #f3f5fb;
+  --panel: #ffffff;
+  --panel-soft: #eef2fb;
+  --line: rgba(80, 92, 122, 0.16);
+  --text: #0b1220;
+  --muted: #5b6780;
+  --muted-soft: #8b95a8;
+  --active: #ece6ff;
+  --active-border: rgba(111, 77, 255, 0.45);
+  --text-success: #15803d;
+  --text-danger: #be123c;
+  --text-warning: #92400e;
+  --text-info: #0369a1;
+  --text-purple: #5b21b6;
+  --card-glow: 0 10px 28px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--line);
+}
+
+.admin-shell *:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.admin-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-glow);
+}
+
+.admin-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-soft);
+  color: var(--muted);
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.admin-icon-btn:hover {
+  color: var(--text);
+  border-color: var(--active-border);
+}
+
+.admin-donut {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.admin-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 140px;
+  max-width: 180px;
+  flex: 1;
+}
+
+.admin-donut-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-donut-legend .swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+
+.admin-donut-legend .label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-donut-legend .value {
+  flex: 0 0 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.admin-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.admin-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 720px;
+}
+
+.admin-table-wrap th,
+.admin-table-wrap td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.admin-table-wrap th {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-soft);
+  font-weight: 650;
+}
+
+.admin-table-wrap td.sticky-col,
+.admin-table-wrap th.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+
+.admin-bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(111, 77, 255, 0.08);
+}

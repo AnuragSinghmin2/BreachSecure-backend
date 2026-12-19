@@ -1,6 +1,4 @@
-# Frontend has its own GitHub repository
-frontend/
-
+﻿
 # Secrets
 .env
 .env.*
@@ -28,3 +26,5 @@ storage/
 .idea/
 .DS_Store
 Thumbs.db
+
+frontend/.git_backup/
