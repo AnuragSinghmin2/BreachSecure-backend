@@ -1,0 +1,35 @@
+{
+  "name": "breachradar-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production-ready Breach & Exposure Intelligence SaaS platform foundation",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend",
+    "workers"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=backend",
+    "dev:all": "concurrently \"npm run dev --workspace=backend\" \"npm run dev --workspace=frontend\" \"npm run dev --workspace=workers\"",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:workers": "npm run dev --workspace=workers",
+    "build": "npm run build --workspace=shared && npm run build --workspace=backend && npm run build --workspace=frontend && npm run build --workspace=workers",
+    "build:shared": "npm run build --workspace=shared",
+    "build:backend": "npm run build --workspace=backend",
+    "build:frontend": "npm run build --workspace=frontend",
+    "build:workers": "npm run build --workspace=workers",
+    "test": "npm run test --workspace=backend",
+    "test:backend": "npm run test --workspace=backend",
+    "test:frontend": "npm run test --workspace=frontend",
+    "test:e2e": "node scripts/e2e-smoke.mjs",
+    "typecheck": "npm run typecheck --workspace=shared && npm run typecheck --workspace=backend && npm run typecheck --workspace=frontend && npm run typecheck --workspace=workers",
+    "seed": "npm run seed --workspace=backend",
+    "admin:seed-local": "npm run admin:seed-local --workspace=backend",
+    "admin:bootstrap": "npm run admin:bootstrap --workspace=backend --"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

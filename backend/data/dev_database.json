@@ -1,0 +1,171 @@
+{
+  "users": [
+    {
+      "id": "usr_0509dfc69b66b20d",
+      "name": "Rajesh Sharma",
+      "email": "rajesh@example.com",
+      "passwordHash": "$2b$12$P2.yFnAQyeMq0uU9utf5Ae1HSV92AgBj/Ea2Q.bg/CNYcWmOdaZkG",
+      "emailVerified": false,
+      "verificationToken": "3519e4a115f7ccfd2458354f8f9b0bb109c3910843d3149402498ea9e4d24b64",
+      "verificationTokenExpires": "2026-10-13T06:23:09.770Z",
+      "signupPersona": "security_professional",
+      "role": "user",
+      "status": "active",
+      "createdAt": "2026-10-12T06:23:09.770Z",
+      "updatedAt": "2026-10-12T06:29:08.660Z",
+      "lastLoginAt": "2026-10-12T06:29:08.660Z"
+    },
+    {
+      "id": "usr_da66797bc75d71d5",
+      "name": "Aarav Patel",
+      "email": "aarav@cybersec.io",
+      "passwordHash": "$2b$12$S8mKhsnhtsKgtdf1D2g.4uJOY6c.qkNZjskNgD42q82r4P4LTz4Yq",
+      "emailVerified": false,
+      "verificationToken": "83c5d0aa7694daec22c98acd71d34cc2d1c07c710395a49ae3ebeed83a3417a3",
+      "verificationTokenExpires": "2026-10-13T06:37:12.635Z",
+      "signupPersona": "security_professional",
+      "role": "user",
+      "status": "active",
+      "createdAt": "2026-10-12T06:37:12.635Z",
+      "updatedAt": "2026-10-12T06:43:56.269Z",
+      "lastLoginAt": "2026-10-12T06:43:56.269Z"
+    }
+  ],
+  "organizations": [
+    {
+      "id": "org_81f55e961c43ac5c",
+      "name": "Rajesh's Organization",
+      "slug": "rajeshs-organization",
+      "ownerId": "usr_0509dfc69b66b20d",
+      "status": "active",
+      "createdAt": "2026-10-12T06:23:09.774Z",
+      "updatedAt": "2026-10-12T06:23:09.774Z"
+    },
+    {
+      "id": "org_c44fbb4c0c0ad34b",
+      "name": "Aarav's Organization",
+      "slug": "aaravs-organization",
+      "ownerId": "usr_da66797bc75d71d5",
+      "status": "active",
+      "createdAt": "2026-10-12T06:37:12.636Z",
+      "updatedAt": "2026-10-12T06:37:12.636Z"
+    }
+  ],
+  "workspaces": [
+    {
+      "id": "ws_031fefa3b4123555",
+      "organizationId": "org_81f55e961c43ac5c",
+      "name": "Default Workspace",
+      "slug": "default-workspace",
+      "status": "active",
+      "createdAt": "2026-10-12T06:23:09.801Z",
+      "updatedAt": "2026-10-12T06:23:09.801Z"
+    },
+    {
+      "id": "ws_e754c6db3463c94b",
+      "organizationId": "org_c44fbb4c0c0ad34b",
+      "name": "Default Workspace",
+      "slug": "default-workspace",
+      "status": "active",
+      "createdAt": "2026-10-12T06:37:12.638Z",
+      "updatedAt": "2026-10-12T06:37:12.638Z"
+    }
+  ],
+  "subscriptions": [
+    {
+      "id": "sub_3574bbed16a89927",
+      "organizationId": "org_81f55e961c43ac5c",
+      "planId": {
+        "id": "plan_free",
+        "name": "Free",
+        "slug": "free",
+        "monthlyPrice": 0,
+        "yearlyPrice": 0
+      },
+      "status": "active",
+      "billingCycle": "monthly",
+      "provider": "free_tier",
+      "currentPeriodStart": "2026-10-12T06:23:09.803Z",
+      "currentPeriodEnd": "2026-11-11T06:23:09.803Z",
+      "createdAt": "2026-10-12T06:23:09.803Z",
+      "updatedAt": "2026-10-12T06:23:09.803Z"
+    },
+    {
+      "id": "sub_81cb440b70a312b6",
+      "organizationId": "org_c44fbb4c0c0ad34b",
+      "planId": {
+        "id": "plan_free",
+        "name": "Free",
+        "slug": "free",
+        "monthlyPrice": 0,
+        "yearlyPrice": 0
+      },
+      "status": "active",
+      "billingCycle": "monthly",
+      "provider": "free_tier",
+      "currentPeriodStart": "2026-10-12T06:37:12.639Z",
+      "currentPeriodEnd": "2026-11-11T06:37:12.639Z",
+      "createdAt": "2026-10-12T06:37:12.639Z",
+      "updatedAt": "2026-10-12T06:37:12.639Z"
+    }
+  ],
+  "refreshTokens": [
+    {
+      "id": "rt_f2288414f048ba96",
+      "userId": "usr_0509dfc69b66b20d",
+      "tokenHash": "b82195a5e7a35aafd51e3da67afd5f8bf801621198589842d213f1b7115829f0",
+      "expiresAt": "2026-10-19T06:23:09.822Z",
+      "createdByIp": "::1"
+    },
+    {
+      "id": "rt_a4775657b7b56727",
+      "userId": "usr_0509dfc69b66b20d",
+      "tokenHash": "94c9a89afc4709aa098b8cc15bb4897b1088c73c2c07c5b8f7840ee70ab9d6d2",
+      "expiresAt": "2026-10-19T06:23:53.451Z",
+      "createdByIp": "::1"
+    },
+    {
+      "id": "rt_b3712544e247bbda",
+      "userId": "usr_0509dfc69b66b20d",
+      "tokenHash": "e597420236e6f296b07ea407d80bcedbdb806c92cf376219505aa6018f213a0d",
+      "expiresAt": "2026-10-19T06:29:08.662Z",
+      "createdByIp": "::1"
+    },
+    {
+      "id": "rt_4d4f7dad89969a85",
+      "userId": "usr_da66797bc75d71d5",
+      "tokenHash": "81594c697193eb0620887da1d53e1df0eb89719cabfb89d0cd2682a63d1765b1",
+      "expiresAt": "2026-10-19T06:37:12.642Z",
+      "createdByIp": "::1",
+      "revokedAt": "2026-10-12T06:38:21.271Z",
+      "revokedByIp": "::1"
+    },
+    {
+      "id": "rt_6d6c99a19dba9ce6",
+      "userId": "usr_da66797bc75d71d5",
+      "tokenHash": "428ba49c8c7f26983cbdcca67a441aed05a6282ae69cfd71ed7c5c9c01ce86d5",
+      "expiresAt": "2026-10-19T06:38:54.997Z",
+      "createdByIp": "::1",
+      "revokedAt": "2026-10-12T06:42:54.761Z",
+      "revokedByIp": "::1"
+    },
+    {
+      "id": "rt_6b9e6520bd27177a",
+      "userId": "usr_da66797bc75d71d5",
+      "tokenHash": "7b8554a9d74af92e249512df2577adfd198f284d33dda10587e8ab0d046bde50",
+      "expiresAt": "2026-10-19T06:43:03.090Z",
+      "createdByIp": "::1",
+      "revokedAt": "2026-10-12T06:43:05.696Z",
+      "revokedByIp": "::1"
+    },
+    {
+      "id": "rt_4937afdd2e702b3a",
+      "userId": "usr_da66797bc75d71d5",
+      "tokenHash": "2cf010c6c4249499b634f729ca0756ab5741401e7839cc6bdbe04bf271368516",
+      "expiresAt": "2026-10-19T06:43:56.271Z",
+      "createdByIp": "::1",
+      "revokedAt": "2026-10-12T06:52:39.517Z",
+      "revokedByIp": "::1"
+    }
+  ]
+}

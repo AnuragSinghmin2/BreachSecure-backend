@@ -1,0 +1,116 @@
+services:
+  mongodb:
+    image: mongo:7.0.15
+    container_name: breachradar-mongodb
+    restart: unless-stopped
+    ports:
+      - "${MONGO_HOST_PORT:-27018}:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: breachuser
+      MONGO_INITDB_ROOT_PASSWORD: breachpassword
+      MONGO_INITDB_DATABASE: breachradar
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "-u", "breachuser", "-p", "breachpassword", "--authenticationDatabase", "admin", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7.4.1-alpine
+    container_name: breachradar-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_HOST_PORT:-6380}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: breachradar-backend
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_HOST_PORT:-5000}:5000"
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      API_PREFIX: /api/v1
+      MONGODB_URI: mongodb://breachuser:breachpassword@mongodb:27017/breachradar?authSource=admin
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local_prod_compose_jwt_access_secret_at_least_32_chars_1}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local_prod_compose_jwt_refresh_secret_at_least_32_chars_2}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90}
+      HMAC_KEY: ${HMAC_KEY:-f9e8d7c6b5a4938271605f4e3d2c1b0af9e8d7c6b5a4938271605f4e3d2c1b0a}
+      CLIENT_URL: http://localhost:${FRONTEND_HOST_PORT:-8080}
+      FRONTEND_URL: http://localhost:${FRONTEND_HOST_PORT:-8080}
+      CORS_ORIGIN: http://localhost:${FRONTEND_HOST_PORT:-8080},http://localhost:5173
+      BREACH_PROVIDER: ${BREACH_PROVIDER:-xposedornot}
+      BREACH_INTEL_USER_AGENT: ${BREACH_INTEL_USER_AGENT:-BreachRadar-ThreatIntel/1.0 (+https://breachradar.io)}
+      THREAT_INTEL_PROVIDER: ${THREAT_INTEL_PROVIDER:-public}
+      DOMAIN_VERIFICATION_BYPASS: "false"
+      INTEGRATION_ALLOW_PRIVATE_TARGETS: "false"
+      BILLING_TEST_MODE: "false"
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_compose_local_placeholder_secret}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 25s
+      retries: 5
+
+  workers:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+    container_name: breachradar-workers
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://breachuser:breachpassword@mongodb:27017/breachradar?authSource=admin
+      REDIS_URL: redis://redis:6379
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90}
+      HMAC_KEY: ${HMAC_KEY:-f9e8d7c6b5a4938271605f4e3d2c1b0af9e8d7c6b5a4938271605f4e3d2c1b0a}
+      BREACH_PROVIDER: ${BREACH_PROVIDER:-xposedornot}
+      BREACH_INTEL_USER_AGENT: ${BREACH_INTEL_USER_AGENT:-BreachRadar-ThreatIntel/1.0 (+https://breachradar.io)}
+      THREAT_INTEL_PROVIDER: ${THREAT_INTEL_PROVIDER:-public}
+      DOMAIN_VERIFICATION_BYPASS: "false"
+      INTEGRATION_ALLOW_PRIVATE_TARGETS: "false"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+    container_name: breachradar-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_HOST_PORT:-8080}:8080"
+    environment:
+      PORT: 8080
+      BACKEND_UPSTREAM: http://backend:5000
+
+volumes:
+  mongodb_data:
+  redis_data:

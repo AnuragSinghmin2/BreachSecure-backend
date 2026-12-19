@@ -1,0 +1,29 @@
+# Git & Editor
+.git
+.gitignore
+.vscode
+.idea
+*.md
+
+# Dependencies (installed freshly inside containers)
+node_modules
+*/node_modules
+
+# Build artifacts & caches
+dist
+*/dist
+coverage
+.nyc_output
+.tmp
+*.tsbuildinfo
+
+# Local secrets & runtime uploads/logs
+.env
+*.env
+!*.env.example
+logs
+*.log
+uploads
+storage
+*.pdf
+*.csv

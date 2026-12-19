@@ -1,0 +1,30 @@
+# Frontend has its own GitHub repository
+frontend/
+
+# Secrets
+.env
+.env.*
+!.env.example
+backend/.env
+workers/.env
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+coverage/
+
+# Temporary and generated files
+.tmp/
+uploads/
+storage/
+*.log
+*.tsbuildinfo
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

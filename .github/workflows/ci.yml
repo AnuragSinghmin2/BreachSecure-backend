@@ -1,0 +1,144 @@
+name: CI & Cloud Run Deploy
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  NODE_VERSION: "22"
+  GCP_REGION: us-central1
+  AR_REPO: breachradar
+
+jobs:
+  verify:
+    name: Typecheck, Build, Tests & Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+      - name: Build all workspaces
+        run: npm run build
+
+      - name: Run backend tests
+        env:
+          NODE_ENV: test
+        run: npm test --workspace=backend -- --runInBand
+
+      - name: Run frontend tests
+        run: npm test --workspace=frontend
+
+      - name: Production dependency vulnerability audit
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
+  docker-smoke:
+    name: Container Build & E2E Smoke Test
+    runs-on: ubuntu-latest
+    needs: verify
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker images
+        run: |
+          docker compose build backend workers frontend
+
+      - name: Boot full containerized stack
+        run: |
+          docker compose up -d
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5000/readyz >/dev/null 2>&1; then
+              echo "Backend ready"
+              break
+            fi
+            sleep 2
+          done
+
+      - name: Seed plans in containerized MongoDB & run E2E smoke tests
+        run: |
+          docker compose exec -T backend node backend/dist/utils/seedPlans.js
+          API_URL=http://127.0.0.1:5000 WEB_URL=http://127.0.0.1:8080 node scripts/e2e-smoke.mjs
+
+      - name: Tear down containers
+        if: always()
+        run: |
+          docker compose logs --tail=50 backend workers frontend || true
+          docker compose down -v
+
+  deploy-cloud-run:
+    name: Deploy to Google Cloud Run
+    runs-on: ubuntu-latest
+    needs: [verify, docker-smoke]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.GCP_PROJECT_ID != ''
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Build and push images
+        run: |
+          PREFIX="${{ env.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.AR_REPO }}"
+          TAG="${{ github.sha }}"
+          docker build -f backend/Dockerfile -t "$PREFIX/backend:$TAG" .
+          docker build -f workers/Dockerfile -t "$PREFIX/workers:$TAG" .
+          docker build -f frontend/Dockerfile -t "$PREFIX/frontend:$TAG" .
+          docker push "$PREFIX/backend:$TAG"
+          docker push "$PREFIX/workers:$TAG"
+          docker push "$PREFIX/frontend:$TAG"
+
+      - name: Deploy Backend to Cloud Run
+        run: |
+          PREFIX="${{ env.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.AR_REPO }}"
+          TAG="${{ github.sha }}"
+          gcloud run deploy breachradar-backend \
+            --image="$PREFIX/backend:$TAG" \
+            --region="${{ env.GCP_REGION }}" \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8080 \
+            --set-env-vars="NODE_ENV=production,API_PREFIX=/api/v1,BREACH_PROVIDER=xposedornot,THREAT_INTEL_PROVIDER=public,DOMAIN_VERIFICATION_BYPASS=false,INTEGRATION_ALLOW_PRIVATE_TARGETS=false,BILLING_TEST_MODE=false" \
+            --set-secrets="MONGODB_URI=breachradar-mongodb-uri:latest,REDIS_URL=breachradar-redis-url:latest,JWT_ACCESS_SECRET=breachradar-jwt-access:latest,JWT_REFRESH_SECRET=breachradar-jwt-refresh:latest,ENCRYPTION_KEY=breachradar-encryption-key:latest,HMAC_KEY=breachradar-hmac-key:latest,STRIPE_SECRET_KEY=breachradar-stripe-secret:latest,STRIPE_WEBHOOK_SECRET=breachradar-stripe-webhook:latest"
+
+      - name: Deploy Frontend to Cloud Run
+        run: |
+          PREFIX="${{ env.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.AR_REPO }}"
+          TAG="${{ github.sha }}"
+          BACKEND_URL=$(gcloud run services describe breachradar-backend --region="${{ env.GCP_REGION }}" --format="value(status.url)")
+          gcloud run deploy breachradar-frontend \
+            --image="$PREFIX/frontend:$TAG" \
+            --region="${{ env.GCP_REGION }}" \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8080 \
+            --set-env-vars="BACKEND_UPSTREAM=$BACKEND_URL"
