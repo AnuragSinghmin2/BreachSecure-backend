@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { User } from '../../models/User';
 import { Team } from '../../models/Team';
 import { Invitation } from '../../models/Invitation';
-import { parseListQuery, listDocuments, dateRangeFilter } from '../../utils/listQuery';
+import { parseListQuery, listDocuments, dateRangeFilter, escapeRegex } from '../../utils/listQuery';
 import { writeAuditSafe, actorFromRequest, ipFromRequest } from '../../utils/audit';
+import { maskEmail } from '../../utils/adminMasking';
 import { FilterQuery } from 'mongoose';
 import type { IUserDocument } from '../../models/User';
 
@@ -38,12 +39,17 @@ export async function listUsers(req: Request, res: Response): Promise<void> {
   }
 
   if (query.q) {
-    const regex = new RegExp(query.q, 'i');
+    const regex = new RegExp(escapeRegex(query.q), 'i');
     filter.$or = [{ name: regex }, { email: regex }];
   }
 
   const result = await listDocuments(User, filter, query);
-  res.json(result);
+  const maskedData = result.data.map((u: any) => ({
+    ...u,
+    id: u.id || (u._id ? String(u._id) : undefined),
+    email: maskEmail(u.email),
+  }));
+  res.json({ data: maskedData, meta: result.meta });
 }
 
 import { syncTeamsFromOrgs } from './teams.controller';
@@ -149,6 +155,12 @@ export async function patchUser(req: Request, res: Response): Promise<void> {
     meta: changes,
   });
 
-  res.json({ data: user.toJSON() });
+  const serialized = user.toJSON() as Record<string, any>;
+  res.json({
+    data: {
+      ...serialized,
+      email: maskEmail(serialized.email),
+    },
+  });
 }
 

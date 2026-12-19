@@ -4,6 +4,18 @@ import { Announcement } from '../../models/Announcement';
 import { User } from '../../models/User';
 import { writeAuditSafe, actorFromRequest, ipFromRequest } from '../../utils/audit';
 import { escapeRegex, formatRelativeTime, percentLabel } from '../../utils/listQuery';
+import { maskEmail } from '../../utils/adminMasking';
+
+function serializeAnnouncement(doc: any) {
+  const plain = typeof doc?.toObject === 'function' ? doc.toObject() : { ...doc };
+  if (plain.author && typeof plain.author === 'object' && plain.author.email) {
+    plain.author = {
+      ...plain.author,
+      email: maskEmail(plain.author.email),
+    };
+  }
+  return plain;
+}
 
 export async function listAnnouncements(req: Request, res: Response): Promise<void> {
   const {
@@ -41,7 +53,7 @@ export async function listAnnouncements(req: Request, res: Response): Promise<vo
   ]);
 
   res.json({
-    data: announcements,
+    data: announcements.map(serializeAnnouncement),
     meta: {
       total,
       page: pageNum,
@@ -95,7 +107,7 @@ export async function getAnnouncementsSummary(_req: Request, res: Response): Pro
     });
 
   const recentActivity = allDocs.slice(0, 5).map((d: any) => ({
-    author: d.author?.name || d.author?.email || 'Administrator',
+    author: d.author?.name || (d.author?.email ? maskEmail(d.author.email) : 'Administrator'),
     action: `${d.status === 'sent' ? 'published' : 'created'} "${d.title}"`,
     time: formatRelativeTime(d.updatedAt || d.createdAt),
     badge: d.letterBadge || 'A',
@@ -171,7 +183,7 @@ export async function createAnnouncement(req: Request, res: Response): Promise<v
     meta: { title: created.title, status: created.status, audience: created.audience },
   });
 
-  res.status(201).json({ data: created });
+  res.status(201).json({ data: serializeAnnouncement(created) });
 }
 
 const updateAnnouncementSchema = z.object({
@@ -207,7 +219,7 @@ export async function updateAnnouncement(req: Request, res: Response): Promise<v
     meta: body,
   });
 
-  res.json({ data: doc });
+  res.json({ data: serializeAnnouncement(doc) });
 }
 
 export async function deleteAnnouncement(req: Request, res: Response): Promise<void> {

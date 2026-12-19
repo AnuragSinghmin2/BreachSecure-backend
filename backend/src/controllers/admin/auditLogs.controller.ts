@@ -3,8 +3,10 @@ import { Types } from 'mongoose';
 import { AuditLog } from '../../models/AuditLog';
 import { User } from '../../models/User';
 import { escapeRegex } from '../../utils/listQuery';
+import { maskEmail, maskIp } from '../../utils/adminMasking';
 
 function serializeAuditLog(log: any) {
+  const rawEmail = log.actor?.email;
   return {
     id: String(log._id),
     timestamp: new Date(log.createdAt).toLocaleString('en-US', {
@@ -17,15 +19,15 @@ function serializeAuditLog(log: any) {
     }),
     createdAt: log.createdAt,
     user: {
-      name: log.actor?.name || log.actor?.email?.split('@')[0] || 'System',
+      name: log.actor?.name || (rawEmail ? rawEmail.split('@')[0] : 'System'),
       role: log.actor?.role || 'system',
-      email: log.actor?.email || 'system@breachradar.local',
+      email: rawEmail ? maskEmail(rawEmail) : 'System',
       avatarBg: 'bg-purple-600/20 text-purple-600 dark:text-purple-300 border border-purple-500/30',
     },
     action: log.action || 'event.logged',
     resourceType: log.resource || 'system',
     resourceTarget: log.resourceId || 'Platform',
-    ipAddress: log.ip || 'N/A',
+    ipAddress: maskIp(log.ip),
     location: 'Recorded IP',
     locationFlag: '🌐',
     riskLevel: log.riskLevel || 'low',
@@ -50,20 +52,28 @@ export async function listAuditLogs(req: Request, res: Response): Promise<void> 
   if (riskLevel && riskLevel !== 'all') {
     filter.riskLevel = riskLevel.toLowerCase();
   }
+  const andClauses: Record<string, any>[] = [];
   if (user && user !== 'all') {
     const uRx = new RegExp(escapeRegex(user.trim()), 'i');
-    filter.$or = [{ 'actor.email': uRx }, { 'actor.name': uRx }, { 'actor.id': uRx }];
+    andClauses.push({ $or: [{ 'actor.email': uRx }, { 'actor.name': uRx }, { 'actor.id': uRx }] });
   }
   if (q && q.trim()) {
     const rx = new RegExp(escapeRegex(q.trim()), 'i');
-    filter.$or = [
-      { action: rx },
-      { resource: rx },
-      { resourceId: rx },
-      { 'actor.email': rx },
-      { 'actor.name': rx },
-      { ip: rx },
-    ];
+    andClauses.push({
+      $or: [
+        { action: rx },
+        { resource: rx },
+        { resourceId: rx },
+        { 'actor.email': rx },
+        { 'actor.name': rx },
+        { ip: rx },
+      ],
+    });
+  }
+  if (andClauses.length === 1) {
+    Object.assign(filter, andClauses[0]);
+  } else if (andClauses.length > 1) {
+    filter.$and = andClauses;
   }
 
   const p = Math.max(1, parseInt(page, 10) || 1);

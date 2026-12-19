@@ -8,6 +8,8 @@ export const ALLOWED_API_KEY_SCOPES: ApiKeyScope[] = [
   'passwords:check',
 ];
 
+export type ApiKeyEnvironment = 'production' | 'staging' | 'development';
+
 export interface IApiKeyDocument extends Document {
   owner: mongoose.Types.ObjectId;
   name: string;
@@ -15,6 +17,9 @@ export interface IApiKeyDocument extends Document {
   last4: string;
   hashedKey: string;
   scopes: ApiKeyScope[];
+  environment: ApiKeyEnvironment;
+  rpmLimitOverride?: number | null;
+  dailyLimitOverride?: number | null;
   lastUsedAt: Date | null;
   revokedAt: Date | null;
   expiresAt: Date | null;
@@ -60,6 +65,24 @@ const apiKeySchema = new Schema<IApiKeyDocument>(
         validator: (arr: string[]) => Array.isArray(arr) && arr.length > 0,
         message: 'At least one API scope is required.',
       },
+    },
+    environment: {
+      type: String,
+      enum: ['production', 'staging', 'development'],
+      default: 'production',
+      index: true,
+    },
+    rpmLimitOverride: {
+      type: Number,
+      default: null,
+      min: 1,
+      max: 10000,
+    },
+    dailyLimitOverride: {
+      type: Number,
+      default: null,
+      min: 1,
+      max: 1000000,
     },
     lastUsedAt: {
       type: Date,

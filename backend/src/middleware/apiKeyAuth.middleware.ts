@@ -152,11 +152,23 @@ export async function authenticateApiKey(
     const ownerId = keyDoc.owner.toString();
     const endpoint = req.baseUrl + req.path;
 
-    const [limits, todayKeyCount, rpmState] = await Promise.all([
+    const [planLimits, todayKeyCount, rpmState] = await Promise.all([
       apiKeyService.resolvePlanLimits(ownerId),
       apiKeyService.getTodayRequestCountForKey(keyId),
       incrementKeyRpmWindow(keyId),
     ]);
+
+    const limits: ResolvedApiPlanLimits = {
+      ...planLimits,
+      rpmLimit:
+        typeof (keyDoc as any).rpmLimitOverride === 'number' && (keyDoc as any).rpmLimitOverride > 0
+          ? Math.min(planLimits.rpmLimit, (keyDoc as any).rpmLimitOverride)
+          : planLimits.rpmLimit,
+      dailyLimit:
+        typeof (keyDoc as any).dailyLimitOverride === 'number' && (keyDoc as any).dailyLimitOverride > 0
+          ? Math.min(planLimits.dailyLimit, (keyDoc as any).dailyLimitOverride)
+          : planLimits.dailyLimit,
+    };
 
     const rpmRemaining = Math.max(0, limits.rpmLimit - rpmState.count);
     const dailyRemainingBefore = Math.max(0, limits.dailyLimit - todayKeyCount);

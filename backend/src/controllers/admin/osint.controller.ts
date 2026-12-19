@@ -11,6 +11,25 @@ import { DomainSearchHistory } from '../../models/DomainSearchHistory';
 import { AuditLog } from '../../models/AuditLog';
 import { writeAuditSafe, actorFromRequest, ipFromRequest } from '../../utils/audit';
 import { escapeRegex, formatRelativeTime, percentLabel } from '../../utils/listQuery';
+import { maskEmail, maskIdProof } from '../../utils/adminMasking';
+
+function serializeVerificationRequest(doc: any) {
+  const plain = typeof doc?.toObject === 'function' ? doc.toObject() : { ...doc };
+  return {
+    ...plain,
+    email: maskEmail(plain.email),
+    idProofNumber: plain.idProofNumber ? maskIdProof(plain.idProofNumber) : undefined,
+  };
+}
+
+function serializeLewUser(doc: any) {
+  const plain = typeof doc?.toObject === 'function' ? doc.toObject() : { ...doc };
+  return {
+    ...plain,
+    email: maskEmail(plain.email),
+    idProofNumber: plain.idProofNumber ? maskIdProof(plain.idProofNumber) : undefined,
+  };
+}
 
 export async function getOsintDashboardSummary(_req: Request, res: Response): Promise<void> {
   const [
@@ -92,9 +111,9 @@ export async function getOsintDashboardSummary(_req: Request, res: Response): Pr
   const rawIntelRows = [
     { name: 'Email Exposure Searches', count: emailSearchesCount },
     { name: 'Domain Infrastructure Checks', count: domainSearchesCount },
-    { name: 'Breach Catalog Correlations', count: catCounts.get('breach_catalog') || 0 },
-    { name: 'Paste & Brand Mentions', count: (catCounts.get('paste_exposure') || 0) + (catCounts.get('brand_mention') || 0) },
-    { name: 'Certificate Transparency Logs', count: catCounts.get('certificate_transparency') || 0 },
+    { name: 'Dark Web & Breach Catalog Intel', count: catCounts.get('dark_web') || 0 },
+    { name: 'Paste & Brand Mentions', count: (catCounts.get('paste') || 0) + (catCounts.get('brand_keyword') || 0) },
+    { name: 'OSINT Infrastructure & Certs', count: catCounts.get('osint') || 0 },
   ];
   const maxIntelCount = Math.max(1, ...rawIntelRows.map((r) => r.count));
   const topIntel = rawIntelRows.map((r) => ({
@@ -122,7 +141,7 @@ export async function getOsintDashboardSummary(_req: Request, res: Response): Pr
   const recentActivities = recentAudits.map((a: any) => ({
     id: String(a._id),
     title: a.action,
-    detail: `${a.resource}${a.resourceId ? ` (${a.resourceId})` : ''} by ${a.actor?.email || 'admin'}`,
+    detail: `${a.resource}${a.resourceId ? ` (${a.resourceId})` : ''} by ${a.actor?.email ? maskEmail(a.actor.email) : 'admin'}`,
     time: formatRelativeTime(a.createdAt),
     type: a.action.includes('approve') ? 'approved' : a.action.includes('reject') ? 'alert' : 'user',
   }));
@@ -130,7 +149,7 @@ export async function getOsintDashboardSummary(_req: Request, res: Response): Pr
   res.json({
     data: {
       kpis,
-      pendingRequests,
+      pendingRequests: pendingRequests.map(serializeVerificationRequest),
       lewOverview,
       usageTrend,
       topIntel,
@@ -153,7 +172,7 @@ export async function listVerificationRequests(req: Request, res: Response): Pro
   }
 
   const requests = await VerificationRequest.find(filter).sort({ createdAt: -1 }).lean();
-  res.json({ data: requests });
+  res.json({ data: requests.map(serializeVerificationRequest) });
 }
 
 export async function approveVerificationRequest(req: Request, res: Response): Promise<void> {
@@ -176,10 +195,10 @@ export async function approveVerificationRequest(req: Request, res: Response): P
     resourceId: id,
     ip: ipFromRequest(req),
     riskLevel: 'high',
-    meta: { email: doc.email, organization: doc.organization },
+    meta: { email: maskEmail(doc.email), organization: doc.organization },
   });
 
-  res.json({ data: doc, message: 'Verification approved' });
+  res.json({ data: serializeVerificationRequest(doc), message: 'Verification approved' });
 }
 
 const rejectRequestSchema = z.object({
@@ -207,10 +226,10 @@ export async function rejectVerificationRequest(req: Request, res: Response): Pr
     resourceId: id,
     ip: ipFromRequest(req),
     riskLevel: 'medium',
-    meta: { email: doc.email, organization: doc.organization, notes },
+    meta: { email: maskEmail(doc.email), organization: doc.organization, notes },
   });
 
-  res.json({ data: doc, message: 'Verification rejected' });
+  res.json({ data: serializeVerificationRequest(doc), message: 'Verification rejected' });
 }
 
 // ─── LEW Users Management ────────────────────────────────────────────────────
@@ -267,7 +286,7 @@ export async function listLewUsers(req: Request, res: Response): Promise<void> {
   ]);
 
   res.json({
-    data: users,
+    data: users.map(serializeLewUser),
     meta: {
       total,
       page: pageNum,
@@ -344,7 +363,7 @@ export async function createLewUser(req: Request, res: Response): Promise<void> 
     meta: { lewId: created.lewId, organization: created.organization, status: created.status },
   });
 
-  res.status(201).json({ data: created });
+  res.status(201).json({ data: serializeLewUser(created) });
 }
 
 const updateLewUserSchema = z.object({
@@ -377,7 +396,7 @@ export async function updateLewUser(req: Request, res: Response): Promise<void> 
     meta: update,
   });
 
-  res.json({ data: doc });
+  res.json({ data: serializeLewUser(doc) });
 }
 
 export async function deleteLewUser(req: Request, res: Response): Promise<void> {
@@ -471,7 +490,7 @@ export async function createOsintCategory(req: Request, res: Response): Promise<
     meta: { name: created.name, status: created.status },
   });
 
-  res.status(201).json({ data: created });
+  res.status(201).json({ data: serializeLewUser(created) });
 }
 
 const updateCategorySchema = z.object({
@@ -503,7 +522,7 @@ export async function updateOsintCategory(req: Request, res: Response): Promise<
     meta: update,
   });
 
-  res.json({ data: doc });
+  res.json({ data: serializeLewUser(doc) });
 }
 
 export async function deleteOsintCategory(req: Request, res: Response): Promise<void> {

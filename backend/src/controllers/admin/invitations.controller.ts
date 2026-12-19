@@ -3,10 +3,20 @@ import { z } from 'zod';
 import crypto from 'crypto';
 import { Invitation } from '../../models/Invitation';
 import { User } from '../../models/User';
-import { parseListQuery, listDocuments, dateRangeFilter } from '../../utils/listQuery';
+import { parseListQuery, listDocuments, dateRangeFilter, escapeRegex } from '../../utils/listQuery';
 import { writeAuditSafe, actorFromRequest, ipFromRequest } from '../../utils/audit';
+import { maskEmail } from '../../utils/adminMasking';
 import { FilterQuery } from 'mongoose';
 import type { IInvitationDocument } from '../../models/Invitation';
+
+function serializeAdminInvitation(inv: any) {
+  const plain = typeof inv?.toJSON === 'function' ? inv.toJSON() : { ...inv };
+  return {
+    ...plain,
+    id: plain.id || (plain._id ? String(plain._id) : undefined),
+    email: maskEmail(plain.email),
+  };
+}
 
 // ─── List invitations ────────────────────────────────────────────────────────
 
@@ -18,11 +28,14 @@ export async function listInvitations(req: Request, res: Response): Promise<void
 
   if (query.status) filter.status = query.status;
   if (query.q) {
-    filter.email = new RegExp(query.q, 'i');
+    filter.email = new RegExp(escapeRegex(query.q), 'i');
   }
 
   const result = await listDocuments(Invitation, filter, query);
-  res.json(result);
+  res.json({
+    data: result.data.map(serializeAdminInvitation),
+    meta: result.meta,
+  });
 }
 
 // ─── Create invitation ──────────────────────────────────────────────────────
@@ -35,6 +48,16 @@ const createInvitationSchema = z.object({
 
 export async function createInvitation(req: Request, res: Response): Promise<void> {
   const body = createInvitationSchema.parse(req.body);
+
+  if ((body.role === 'admin' || body.role === 'super_admin') && req.user?.role !== 'super_admin') {
+    res.status(403).json({
+      error: {
+        code: 'FORBIDDEN',
+        message: 'Only super_admin can invite admin or super_admin users.',
+      },
+    });
+    return;
+  }
 
   // Check if user already exists
   const existingUser = await User.findOne({ email: body.email });
@@ -71,13 +94,13 @@ export async function createInvitation(req: Request, res: Response): Promise<voi
     resourceId: invitation._id.toString(),
     ip: ipFromRequest(req),
     riskLevel: 'low',
-    meta: { email: body.email, role: body.role },
+    meta: { email: maskEmail(body.email), role: body.role },
   });
 
   // In production, send email with invite link here
   // emailService.sendInvite(body.email, token);
 
-  res.status(201).json({ data: invitation.toJSON() });
+  res.status(201).json({ data: serializeAdminInvitation(invitation) });
 }
 
 // ─── Resend invitation ───────────────────────────────────────────────────────
@@ -108,10 +131,10 @@ export async function resendInvitation(req: Request, res: Response): Promise<voi
     resourceId: id,
     ip: ipFromRequest(req),
     riskLevel: 'low',
-    meta: { email: invitation.email },
+    meta: { email: maskEmail(invitation.email) },
   });
 
-  res.json({ data: invitation.toJSON() });
+  res.json({ data: serializeAdminInvitation(invitation) });
 }
 
 // ─── Revoke invitation ───────────────────────────────────────────────────────
@@ -140,9 +163,9 @@ export async function revokeInvitation(req: Request, res: Response): Promise<voi
     resourceId: id,
     ip: ipFromRequest(req),
     riskLevel: 'medium',
-    meta: { email: invitation.email },
+    meta: { email: maskEmail(invitation.email) },
   });
 
-  res.json({ data: invitation.toJSON() });
+  res.json({ data: serializeAdminInvitation(invitation) });
 }
 

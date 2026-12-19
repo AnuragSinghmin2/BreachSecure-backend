@@ -5,6 +5,7 @@ import { SupportTicket } from '../../models/SupportTicket';
 import { User } from '../../models/User';
 import { writeAuditSafe, actorFromRequest, ipFromRequest } from '../../utils/audit';
 import { escapeRegex, formatRelativeTime, percentLabel } from '../../utils/listQuery';
+import { maskEmail } from '../../utils/adminMasking';
 
 const SLA_HOURS_BY_PRIORITY: Record<'High' | 'Medium' | 'Low', number> = {
   High: 4,
@@ -33,7 +34,7 @@ function serializeTicket(doc: any) {
     description: doc.description || '',
     organization: doc.organization || 'Individual',
     requester: doc.requester,
-    requesterEmail: doc.requesterEmail,
+    requesterEmail: doc.requesterEmail ? maskEmail(doc.requesterEmail) : '',
     priority: doc.priority,
     status: doc.status,
     sla: computeEffectiveSla(doc),
@@ -170,9 +171,9 @@ export const getSupportSummary = async (req: Request, res: Response) => {
     }));
 
   const supportAgents = adminUsers.map((u: any) => {
-    const name = u.name || u.email;
+    const name = u.name || maskEmail(u.email) || 'Support Agent';
     const assigned = allTicketsRaw.filter(
-      (t: any) => t.assignee === name || t.assignee === u.email
+      (t: any) => t.assignee === u.name || t.assignee === u.email
     );
     const agentResolved = assigned.filter((t: any) => computeEffectiveSla(t) === 'Met').length;
     const agentSlaTotal = assigned.filter((t: any) => computeEffectiveSla(t) !== 'In Progress').length;

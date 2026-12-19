@@ -11,8 +11,11 @@ import {
   listApiKeys,
   getApiKeysSummary,
   createApiKey,
+  updateApiKey,
+  rotateApiKey,
   revokeApiKey,
 } from '../../controllers/admin/apiAccess.controller';
+import { apiKeyRateLimiter } from '../../middleware/rateLimiter.middleware';
 import {
   listAuditLogs,
   getAuditLogsSummary,
@@ -79,6 +82,7 @@ import {
   updateTicket,
   deleteTicket,
 } from '../../controllers/admin/support.controller';
+import { revealAdminPii } from '../../controllers/admin/pii.controller';
 
 const router = Router();
 const adminOrSuperAdmin = requireRole('admin', 'super_admin');
@@ -122,8 +126,10 @@ router.get('/roles/summary', adminOrSuperAdmin, getRolesSummary);
 // API Access & Keys
 router.get('/api-keys', adminOrSuperAdmin, listApiKeys);
 router.get('/api-keys/summary', adminOrSuperAdmin, getApiKeysSummary);
-router.post('/api-keys', superAdminOnly, createApiKey);
-router.post('/api-keys/:id/revoke', superAdminOnly, revokeApiKey);
+router.post('/api-keys', superAdminOnly, apiKeyRateLimiter, createApiKey);
+router.patch('/api-keys/:id', superAdminOnly, apiKeyRateLimiter, updateApiKey);
+router.post('/api-keys/:id/rotate', superAdminOnly, apiKeyRateLimiter, rotateApiKey);
+router.post('/api-keys/:id/revoke', superAdminOnly, apiKeyRateLimiter, revokeApiKey);
 
 // Audit Logs
 router.get('/audit-logs', adminOrSuperAdmin, listAuditLogs);
@@ -195,6 +201,9 @@ router.get('/support/tickets', adminOrSuperAdmin, listTickets);
 router.post('/support/tickets', adminOrSuperAdmin, createTicket);
 router.patch('/support/tickets/:id', adminOrSuperAdmin, updateTicket);
 router.delete('/support/tickets/:id', superAdminOnly, deleteTicket);
+
+// Super-Admin Audited PII Reveal
+router.post('/pii/reveal', superAdminOnly, revealAdminPii);
 
 router.use(adminErrorHandler);
 

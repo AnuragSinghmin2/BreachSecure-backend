@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { Types } from 'mongoose';
 import { z } from 'zod';
 import { MonitoringAlert } from '../../models/MonitoringAlert';
 import { Alert } from '../../models/Alert';
@@ -9,6 +10,7 @@ import { BreachCatalog } from '../../models/BreachCatalog';
 import { Report } from '../../models/Report';
 import { DeliveryLog } from '../../models/DeliveryLog';
 import { writeAuditSafe, actorFromRequest, ipFromRequest } from '../../utils/audit';
+import { maskEmail, formatMaskedWatchlistTarget } from '../../utils/adminMasking';
 import {
   escapeRegex,
   formatBytes,
@@ -70,7 +72,7 @@ export async function getMonitoringSummary(req: Request, res: Response): Promise
   ] = await Promise.all([
     WatchlistItem.countDocuments({ status: 'active' }),
     WatchlistItem.countDocuments({ status: 'paused' }),
-    WatchlistItem.countDocuments({ scanState: 'error' }),
+    WatchlistItem.countDocuments({ scanState: 'scan_failed' }),
     Alert.countDocuments({ createdAt: { $gte: startDate } }),
     Alert.countDocuments({ status: 'resolved', createdAt: { $gte: startDate } }),
     Alert.countDocuments({ severity: 'Critical', createdAt: { $gte: startDate } }),
@@ -173,7 +175,7 @@ export async function getMonitoringSummary(req: Request, res: Response): Promise
   const maxTargetEvents = Math.max(1, ...topTargetsAgg.map((t: any) => Number(t.count || 0)));
   const targetColors = ['#06b6d4', '#3b82f6', '#8b5cf6', '#6366f1', '#a855f7'];
   const topAssets = topTargetsAgg.map((t: any, idx: number) => ({
-    name: t.item?.maskedValue || `Watchlist #${String(t._id).slice(-6)}`,
+    name: formatMaskedWatchlistTarget(t.item || { _id: t._id }),
     events: Number(t.count || 0),
     max: maxTargetEvents,
     color: targetColors[idx % targetColors.length],
@@ -208,7 +210,7 @@ export async function getMonitoringSummary(req: Request, res: Response): Promise
     { name: 'Error', value: errorMonitors, percent: percentLabel(errorMonitors, totalMonitorHealth), color: '#ef4444' },
   ];
 
-  const [activeMonAlerts, recentExposureAlerts] = await Promise.all([
+  const [activeMonAlerts, recentExposureAlerts, activeIntelFindings] = await Promise.all([
     MonitoringAlert.find({ status: { $in: ['active', 'investigating'] } })
       .sort({ triggeredAt: -1 })
       .limit(10)
@@ -216,7 +218,11 @@ export async function getMonitoringSummary(req: Request, res: Response): Promise
     Alert.find({ status: { $in: ['new', 'read'] } })
       .sort({ createdAt: -1 })
       .limit(10)
-      .populate('watchlistItem', 'maskedValue type')
+      .populate('watchlistItem', 'type valueEncrypted')
+      .lean(),
+    IntelFinding.find({ status: { $in: ['new', 'reviewing'] } })
+      .sort({ detectedAt: -1 })
+      .limit(10)
       .lean(),
   ]);
 
@@ -226,6 +232,7 @@ export async function getMonitoringSummary(req: Request, res: Response): Promise
       title: m.title,
       severity: m.severity,
       source: m.source,
+      sourceType: 'MonitoringAlert' as const,
       asset: m.asset,
       status: m.status,
       triggeredAt: m.triggeredAt,
@@ -236,12 +243,31 @@ export async function getMonitoringSummary(req: Request, res: Response): Promise
       title: a.breachName,
       severity: String(a.severity || 'Medium').toLowerCase(),
       source: a.watchlistItem?.type === 'keyword' ? 'OSINT / Catalog' : 'Breach Monitoring',
-      asset: a.watchlistItem?.maskedValue || 'Watchlist target',
+      sourceType: 'Alert' as const,
+      asset: formatMaskedWatchlistTarget(a.watchlistItem),
       status: a.status === 'new' ? 'active' : a.status === 'read' ? 'investigating' : 'resolved',
       triggeredAt: a.createdAt,
       details: a.breachDetails?.description,
     })),
-  ].slice(0, 10);
+    ...activeIntelFindings.map((f: any) => ({
+      _id: String(f._id),
+      title: f.title,
+      severity: String(f.severity || 'Medium').toLowerCase(),
+      source: f.sourceLabel || f.source || 'OSINT & Paste Intel',
+      sourceType: 'IntelFinding' as const,
+      asset: f.matchedWatchTargetMasked || 'Watchlist target',
+      status:
+        f.status === 'new'
+          ? 'active'
+          : f.status === 'reviewing'
+          ? 'investigating'
+          : f.status,
+      triggeredAt: f.detectedAt || f.createdAt,
+      details: f.snippet,
+    })),
+  ]
+    .sort((a, b) => new Date(b.triggeredAt || 0).getTime() - new Date(a.triggeredAt || 0).getTime())
+    .slice(0, 10);
 
   res.json({
     data: {
@@ -299,35 +325,123 @@ export async function listMonitoringAlerts(req: Request, res: Response): Promise
 }
 
 const updateMonitoringAlertSchema = z.object({
-  status: z.enum(['active', 'investigating', 'resolved', 'false_positive']).optional(),
+  status: z
+    .enum([
+      'active',
+      'open',
+      'new',
+      'investigating',
+      'reviewing',
+      'read',
+      'resolved',
+      'false_positive',
+    ])
+    .optional(),
   details: z.string().trim().max(2000).optional(),
+  source: z.string().trim().max(60).optional(),
+  sourceType: z.string().trim().max(60).optional(),
 });
+
+function normalizeAlertModelHint(raw?: string): 'MonitoringAlert' | 'Alert' | 'IntelFinding' | null {
+  if (!raw) return null;
+  const v = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (v === 'monitoringalert') return 'MonitoringAlert';
+  if (v === 'alert') return 'Alert';
+  if (v === 'intelfinding') return 'IntelFinding';
+  return null;
+}
+
+function mapStatusForMonitoringAlert(status: string): 'active' | 'investigating' | 'resolved' | 'false_positive' {
+  if (status === 'open' || status === 'new' || status === 'active') return 'active';
+  if (status === 'reviewing' || status === 'read' || status === 'investigating') return 'investigating';
+  if (status === 'false_positive') return 'false_positive';
+  return 'resolved';
+}
+
+function mapStatusForAlert(status: string): 'new' | 'read' | 'resolved' {
+  if (status === 'open' || status === 'new' || status === 'active') return 'new';
+  if (status === 'reviewing' || status === 'read' || status === 'investigating') return 'read';
+  return 'resolved';
+}
+
+function mapStatusForIntelFinding(status: string): 'new' | 'reviewing' | 'resolved' | 'false_positive' {
+  if (status === 'open' || status === 'new' || status === 'active') return 'new';
+  if (status === 'reviewing' || status === 'read' || status === 'investigating') return 'reviewing';
+  if (status === 'false_positive') return 'false_positive';
+  return 'resolved';
+}
 
 export async function updateMonitoringAlert(req: Request, res: Response): Promise<void> {
   const { id } = req.params;
+  if (!Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: { code: 'INVALID_ID', message: 'Invalid alert ID.' } });
+    return;
+  }
+
   const body = updateMonitoringAlertSchema.parse(req.body || {});
+  const explicitSource = normalizeAlertModelHint(body.sourceType || body.source);
+  const candidates: Array<'MonitoringAlert' | 'Alert' | 'IntelFinding'> = explicitSource
+    ? [explicitSource]
+    : ['MonitoringAlert', 'Alert', 'IntelFinding'];
 
-  const update: Record<string, any> = {};
-  if (body.status) update.status = body.status;
-  if (body.details !== undefined) update.details = body.details;
+  let doc: any = null;
+  let matchedSource: 'MonitoringAlert' | 'Alert' | 'IntelFinding' | null = null;
+  let resourceName = 'monitoring_alert';
+  let appliedMeta: Record<string, unknown> = {};
 
-  const doc = await MonitoringAlert.findByIdAndUpdate(id, { $set: update }, { new: true });
-  if (!doc) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Monitoring Alert not found' } });
+  for (const modelKey of candidates) {
+    if (modelKey === 'MonitoringAlert') {
+      const update: Record<string, any> = {};
+      if (body.status) update.status = mapStatusForMonitoringAlert(body.status);
+      if (body.details !== undefined) update.details = body.details;
+      doc = await MonitoringAlert.findByIdAndUpdate(id, { $set: update }, { new: true });
+      if (doc) {
+        matchedSource = 'MonitoringAlert';
+        resourceName = 'monitoring_alert';
+        appliedMeta = { ...update, sourceType: matchedSource };
+        break;
+      }
+    } else if (modelKey === 'Alert') {
+      const update: Record<string, any> = {};
+      if (body.status) update.status = mapStatusForAlert(body.status);
+      if (body.details !== undefined) update['breachDetails.description'] = body.details;
+      doc = await Alert.findByIdAndUpdate(id, { $set: update }, { new: true });
+      if (doc) {
+        matchedSource = 'Alert';
+        resourceName = 'alert';
+        appliedMeta = { status: update.status, sourceType: matchedSource };
+        break;
+      }
+    } else if (modelKey === 'IntelFinding') {
+      const update: Record<string, any> = {};
+      if (body.status) update.status = mapStatusForIntelFinding(body.status);
+      if (body.details !== undefined) update.snippet = body.details;
+      doc = await IntelFinding.findByIdAndUpdate(id, { $set: update }, { new: true });
+      if (doc) {
+        matchedSource = 'IntelFinding';
+        resourceName = 'intel_finding';
+        appliedMeta = { status: update.status, sourceType: matchedSource };
+        break;
+      }
+    }
+  }
+
+  if (!doc || !matchedSource) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Alert or finding not found' } });
     return;
   }
 
   await writeAuditSafe({
     actor: actorFromRequest(req),
     action: 'monitoring.alert_updated',
-    resource: 'monitoring_alert',
+    resource: resourceName,
     resourceId: id,
     ip: ipFromRequest(req),
     riskLevel: 'medium',
-    meta: update,
+    meta: appliedMeta,
   });
 
-  res.json({ data: doc });
+  res.json({ data: doc, sourceType: matchedSource });
 }
 
 // ─── Threats & Alerts Dashboard Controller ────────────────────────────────────
@@ -362,7 +476,7 @@ export async function getThreatsSummary(req: Request, res: Response): Promise<vo
     Alert.find({ createdAt: { $gte: startDate } })
       .sort({ createdAt: -1 })
       .limit(50)
-      .populate('watchlistItem', 'maskedValue type')
+      .populate('watchlistItem', 'type valueEncrypted')
       .lean(),
     Alert.aggregate([
       { $match: { createdAt: { $gte: startDate } } },
@@ -385,7 +499,7 @@ export async function getThreatsSummary(req: Request, res: Response): Promise<vo
       { $sort: { count: -1 } },
       { $limit: 5 },
     ]),
-    BreachCatalog.find().sort({ updatedAt: -1 }).limit(5).select('name breachDate domain pwnCount isVerified').lean(),
+    BreachCatalog.find().sort({ updatedAt: -1 }).limit(5).select('name breachedDate domain recordsCount isVerified').lean(),
   ]);
 
   const kpis = {
@@ -430,14 +544,15 @@ export async function getThreatsSummary(req: Request, res: Response): Promise<vo
     subtitle: a.breachDetails?.industry || (a.isBaseline ? 'Historical baseline exposure' : 'New exposure alert'),
     severity: String(a.severity || 'Medium').toLowerCase(),
     source: a.watchlistItem?.type === 'keyword' ? 'OSINT & Catalog' : 'Breach Monitor',
-    asset: a.watchlistItem?.maskedValue || 'Watchlist target',
+    sourceType: 'Alert' as const,
+    asset: formatMaskedWatchlistTarget(a.watchlistItem),
     status: a.status === 'new' ? 'open' : a.status === 'read' ? 'investigating' : 'resolved',
     detectedAt: new Date(a.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
   }));
 
   const assetColors = ['#f43f5e', '#06b6d4', '#3b82f6', '#6366f1', '#a855f7'];
   const topAffectedAssets = topAssetsRaw.map((t: any, idx: number) => ({
-    name: t.item?.maskedValue || `Watchlist #${String(t._id).slice(-6)}`,
+    name: formatMaskedWatchlistTarget(t.item || { _id: t._id }),
     count: Number(t.count || 0),
     color: assetColors[idx % assetColors.length],
   }));
@@ -455,10 +570,10 @@ export async function getThreatsSummary(req: Request, res: Response): Promise<vo
     id: String(b._id),
     title: b.name,
     subtitle: b.domain
-      ? `Domain: ${b.domain}${b.pwnCount ? ` · ${Number(b.pwnCount).toLocaleString()} records` : ''}`
+      ? `Domain: ${b.domain}${b.recordsCount ? ` · ${Number(b.recordsCount).toLocaleString()} records` : ''}`
       : 'Catalog breach entry',
-    timeAgo: b.breachDate ? new Date(b.breachDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short' }) : 'Date not reported',
-    severity: b.pwnCount && b.pwnCount >= 1_000_000 ? 'critical' : b.isVerified ? 'high' : 'medium',
+    timeAgo: b.breachedDate ? new Date(b.breachedDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short' }) : 'Date not reported',
+    severity: b.recordsCount && b.recordsCount >= 1_000_000 ? 'critical' : b.isVerified ? 'high' : 'medium',
   }));
 
   res.json({
@@ -576,7 +691,7 @@ export async function getScansSummary(req: Request, res: Response): Promise<void
     return {
       id: String(s._id),
       name: s.trigger === 'manual' ? 'Manual Watchlist Scan' : 'Scheduled Watchlist Scan',
-      target: s.owner?.name || s.owner?.email || `Owner #${String(s.owner).slice(-6)}`,
+      target: s.owner?.name || (s.owner?.email ? maskEmail(s.owner.email) : `Owner #${String(s.owner).slice(-6)}`),
       scanType: s.trigger === 'manual' ? 'Manual Trigger' : 'Scheduled Sweep',
       typeBadge: s.trigger === 'manual' ? 'M' : 'S',
       status: s.status === 'partial' ? 'completed' : s.status === 'pending' ? 'running' : s.status,
@@ -600,7 +715,7 @@ export async function getScansSummary(req: Request, res: Response): Promise<void
 
   const maxAssetHits = Math.max(1, ...topAssetsRaw.map((a: any) => Number(a.count || 0)));
   const topVulnerableAssets = topAssetsRaw.map((a: any) => ({
-    name: a.item?.maskedValue || `Watchlist #${String(a._id).slice(-6)}`,
+    name: formatMaskedWatchlistTarget(a.item || { _id: a._id }),
     badge: String(a.item?.type || 'W')[0].toUpperCase(),
     count: Number(a.count || 0),
     severity: a.critical > 0 ? 'Critical' : 'Medium',
@@ -620,9 +735,9 @@ export async function getScansSummary(req: Request, res: Response): Promise<void
   const scheduledScans = scheduledWatchlistDocs.map((w: any) => ({
     id: String(w._id),
     name: `${String(w.type).toUpperCase()} Monitor`,
-    target: w.maskedValue,
-    schedule: w.monitoringMode === 'scheduled' ? 'Daily Worker Sweep' : w.monitoringMode,
-    nextRun: w.lastScannedAt ? `Last: ${formatRelativeTime(w.lastScannedAt)}` : 'Pending first scan',
+    target: formatMaskedWatchlistTarget(w),
+    schedule: w.status === 'active' ? 'Daily Worker Sweep' : 'Paused',
+    nextRun: w.lastCheckedAt ? `Last: ${formatRelativeTime(w.lastCheckedAt)}` : 'Pending first scan',
     status: w.status === 'active' ? 'active' : 'paused',
   }));
 
@@ -664,7 +779,7 @@ export async function getDarkWebSummary(req: Request, res: Response): Promise<vo
     IntelFinding.countDocuments({ status: 'new', detectedAt: { $gte: startDate } }),
     IntelFinding.countDocuments({ severity: { $in: ['Critical', 'High'] }, detectedAt: { $gte: startDate } }),
     IntelFinding.countDocuments({ category: 'dark_web', detectedAt: { $gte: startDate } }),
-    WatchlistItem.distinct('maskedValue'),
+    WatchlistItem.distinct('valueHash'),
     IntelFinding.find({ detectedAt: { $gte: startDate } })
       .sort({ detectedAt: -1 })
       .limit(50)
@@ -739,6 +854,7 @@ export async function getDarkWebSummary(req: Request, res: Response): Promise<vo
     subtitle: f.snippet, // Already masked by pre('validate') hook
     severity: String(f.severity || 'Medium').toLowerCase(),
     source: f.sourceLabel || f.source,
+    sourceType: 'IntelFinding' as const,
     type: f.type,
     exposedData: f.matchedWatchTargetMasked,
     detectedAt: new Date(f.detectedAt || f.createdAt).toLocaleString('en-US', {
@@ -896,7 +1012,7 @@ export async function getReportsSummary(req: Request, res: Response): Promise<vo
   const recentReports = recentReportDocs.map((r: any) => ({
     id: String(r._id),
     name: r.fileName || typeMeta[r.type]?.name || r.type,
-    subtitle: r.owner?.email || 'BreachRadar User',
+    subtitle: r.owner?.email ? maskEmail(r.owner.email) : 'BreachRadar User',
     type: typeMeta[r.type]?.name || r.type,
     format: String(r.format || 'PDF').toUpperCase(),
     generatedBy: r.owner?.name || 'User',
@@ -912,7 +1028,7 @@ export async function getReportsSummary(req: Request, res: Response): Promise<vo
   }));
 
   const topGenerators = topGeneratorsAgg.map((g: any) => ({
-    name: g.user?.name || g.user?.email || 'User',
+    name: g.user?.name || (g.user?.email ? maskEmail(g.user.email) : 'User'),
     reports: Number(g.reports || 0),
     change: percentLabel(Number(g.reports || 0), reportsTotal),
   }));

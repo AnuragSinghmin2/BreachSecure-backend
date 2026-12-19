@@ -260,6 +260,7 @@ describe('Step 13: Admin Panel Real Aggregates, Persistence, RBAC & Audit Logs',
       jest.spyOn(Scan, 'find').mockImplementation((() =>
         makeChain([{ startedAt: new Date(Date.now() - 4000), finishedAt: new Date() }])) as any);
       jest.spyOn(IntelFinding, 'countDocuments').mockResolvedValue(4);
+      jest.spyOn(IntelFinding, 'find').mockImplementation((() => makeChain([])) as any);
       jest.spyOn(WatchlistItem, 'aggregate').mockResolvedValue([{ _id: 'domain', count: 14 }]);
       jest.spyOn(Alert, 'aggregate').mockResolvedValue([{ _id: 'Critical', count: 3 }]);
       jest.spyOn(MonitoringAlert, 'find').mockImplementation((() => makeChain([])) as any);
@@ -327,7 +328,7 @@ describe('Step 13: Admin Panel Real Aggregates, Persistence, RBAC & Audit Logs',
             name: 'SOC Webhook',
             type: 'webhook',
             enabled: true,
-            status: 'healthy',
+            status: 'active',
             encryptedConfig: 'SECRET_CIPHERTEXT',
             configHint: 'https://hooks.example.com/...8f21',
             owner: { name: 'SecOps', email: 'sec@example.com' },

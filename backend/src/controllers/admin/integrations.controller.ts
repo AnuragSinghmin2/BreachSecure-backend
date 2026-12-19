@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Integration, buildIntegrationConfigHint } from '../../models/Integration';
 import { DeliveryLog } from '../../models/DeliveryLog';
 import { formatRelativeTime, parseRangeStart, percentLabel } from '../../utils/listQuery';
+import { maskEmail } from '../../utils/adminMasking';
 
 const TYPE_META: Record<string, { label: string; badge: string; color: string; category: string }> = {
   webhook: { label: 'Outbound Webhook', badge: 'W', color: '#3b82f6', category: 'Webhook Alerts' },
@@ -16,8 +17,8 @@ export async function getIntegrationsSummary(req: Request, res: Response): Promi
   const [
     totalIntegrations,
     enabledIntegrations,
-    healthyIntegrations,
-    degradedIntegrations,
+    activeIntegrations,
+    failingIntegrations,
     disabledIntegrations,
     integrationsRaw,
     totalDeliveries,
@@ -29,8 +30,8 @@ export async function getIntegrationsSummary(req: Request, res: Response): Promi
   ] = await Promise.all([
     Integration.countDocuments(),
     Integration.countDocuments({ enabled: true }),
-    Integration.countDocuments({ status: 'healthy', enabled: true }),
-    Integration.countDocuments({ status: 'degraded', enabled: true }),
+    Integration.countDocuments({ status: 'active', enabled: true }),
+    Integration.countDocuments({ status: 'failing', enabled: true }),
     Integration.countDocuments({ $or: [{ enabled: false }, { status: 'disabled' }] }),
     Integration.find()
       .sort({ updatedAt: -1 })
@@ -69,9 +70,9 @@ export async function getIntegrationsSummary(req: Request, res: Response): Promi
     activeIntegrations: { value: enabledIntegrations, change: percentLabel(enabledIntegrations, totalIntegrations), period: 'Enabled' },
     dataSources: { value: byTypeAgg.length, change: 'Webhook, Slack, Email', period: 'Channel types' },
     eventsIngested: { value: sentDeliveries.toLocaleString('en-US'), change: `${totalDeliveries} attempts`, period: `Last ${range}` },
-    failedIntegrations: { value: degradedIntegrations + failedDeliveries, change: `${degradedIntegrations} degraded`, period: `Last ${range}` },
+    failedIntegrations: { value: failingIntegrations + failedDeliveries, change: `${failingIntegrations} failing`, period: `Last ${range}` },
     lastSyncStatus: {
-      value: degradedIntegrations > 0 ? 'Degraded' : failedDeliveries > sentDeliveries ? 'Attention' : 'Healthy',
+      value: failingIntegrations > 0 ? 'Failing' : failedDeliveries > sentDeliveries ? 'Attention' : 'Active',
       note: lastSyncNote,
     },
   };
@@ -106,8 +107,8 @@ export async function getIntegrationsSummary(req: Request, res: Response): Promi
   });
 
   const integrationHealth = [
-    { name: 'Healthy', value: healthyIntegrations, percent: percentLabel(healthyIntegrations, totalIntegrations), color: '#10b981' },
-    { name: 'Degraded', value: degradedIntegrations, percent: percentLabel(degradedIntegrations, totalIntegrations), color: '#f59e0b' },
+    { name: 'Active', value: activeIntegrations, percent: percentLabel(activeIntegrations, totalIntegrations), color: '#10b981' },
+    { name: 'Failing', value: failingIntegrations, percent: percentLabel(failingIntegrations, totalIntegrations), color: '#f59e0b' },
     { name: 'Disabled', value: disabledIntegrations, percent: percentLabel(disabledIntegrations, totalIntegrations), color: '#64748b' },
   ];
 
@@ -116,16 +117,17 @@ export async function getIntegrationsSummary(req: Request, res: Response): Promi
     const meta = TYPE_META[item.type] || { label: item.type, badge: 'I', color: '#64748b', category: 'Channel' };
     const deliv = deliveryMap.get(String(item._id)) || { total: 0, sent: 0 };
     const hint = buildIntegrationConfigHint(item.config);
+    const derivedStatus = !item.enabled || item.status === 'disabled' ? 'disabled' : item.status === 'failing' ? 'failing' : 'active';
     return {
       id: String(item._id),
       name: item.name,
-      ownerEmail: item.owner?.email || undefined,
+      ownerEmail: item.owner?.email ? maskEmail(item.owner.email) : undefined,
       maskedTarget: hint.maskedUrl || hint.maskedEmail || undefined,
       badge: meta.badge,
       badgeColor: meta.color,
       category: meta.category,
       type: item.type.toUpperCase(),
-      status: !item.enabled || item.status === 'disabled' ? 'failed' : item.status,
+      status: derivedStatus,
       lastSync: item.lastDeliveryAt ? formatRelativeTime(item.lastDeliveryAt) : 'Never delivered',
       dataIngested: `${deliv.sent} sent / ${deliv.total} total`,
     };
