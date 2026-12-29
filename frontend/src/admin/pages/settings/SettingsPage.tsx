@@ -208,16 +208,14 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onChange, disabled
         e.stopPropagation();
         if (!isDisabled) onChange(!checked);
       }}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-all duration-200 ease-in-out focus:outline-none ${
-        checked
-          ? 'bg-purple-600 shadow-sm shadow-purple-500/40 ring-1 ring-purple-400/40'
-          : 'bg-[var(--panel-soft)] border border-[var(--line)]'
-      } ${isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:scale-105 active:scale-95'}`}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-all duration-200 ease-in-out focus:outline-none ${checked
+        ? 'bg-purple-600 shadow-sm shadow-purple-500/40 ring-1 ring-purple-400/40'
+        : 'bg-[var(--panel-soft)] border border-[var(--line)]'
+        } ${isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:scale-105 active:scale-95'}`}
     >
       <span
-        className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-          checked ? 'translate-x-4.5' : 'translate-x-0.5'
-        }`}
+        className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${checked ? 'translate-x-4.5' : 'translate-x-0.5'
+          }`}
       />
     </button>
   );
@@ -473,11 +471,10 @@ export const SettingsPage: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id as any)}
-              className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all text-xs ${
-                isActive
-                  ? 'bg-purple-600 text-white font-bold shadow-sm'
-                  : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-soft)]'
-              }`}
+              className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all text-xs ${isActive
+                ? 'bg-purple-600 text-white font-bold shadow-sm'
+                : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-soft)]'
+                }`}
             >
               {tab.label}
             </button>

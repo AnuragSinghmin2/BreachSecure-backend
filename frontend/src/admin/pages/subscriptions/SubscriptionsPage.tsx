@@ -662,11 +662,10 @@ export const SubscriptionsPage: React.FC = () => {
                 <button
                   key={t.id}
                   onClick={() => setTab(t.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
-                    isActive
-                      ? 'bg-purple-600/15 text-purple-600 dark:text-purple-300 border border-purple-500/40 shadow-sm'
-                      : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-soft)]'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${isActive
+                    ? 'bg-purple-600/15 text-purple-600 dark:text-purple-300 border border-purple-500/40 shadow-sm'
+                    : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-soft)]'
+                    }`}
                 >
                   {t.label}
                 </button>
@@ -796,15 +795,14 @@ export const SubscriptionsPage: React.FC = () => {
                       {/* Plan */}
                       <td className="py-3 px-3">
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                            item.plan === 'Pro'
-                              ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30'
-                              : item.plan === 'Business'
+                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${item.plan === 'Pro'
+                            ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30'
+                            : item.plan === 'Business'
                               ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30'
                               : item.plan === 'Enterprise'
-                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30'
-                              : 'bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-slate-500/30'
-                          }`}
+                                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                                : 'bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-slate-500/30'
+                            }`}
                         >
                           {item.plan}
                         </span>
@@ -814,25 +812,24 @@ export const SubscriptionsPage: React.FC = () => {
                       <td className="py-3 px-3">
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium">
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              item.status === 'Active'
-                                ? 'bg-emerald-500 dark:bg-emerald-400'
-                                : item.status === 'Trial'
+                            className={`w-1.5 h-1.5 rounded-full ${item.status === 'Active'
+                              ? 'bg-emerald-500 dark:bg-emerald-400'
+                              : item.status === 'Trial'
                                 ? 'bg-amber-500 dark:bg-amber-400'
                                 : item.status === 'Past Due'
-                                ? 'bg-rose-500 dark:bg-rose-400 animate-pulse'
-                                : 'bg-slate-400'
-                            }`}
+                                  ? 'bg-rose-500 dark:bg-rose-400 animate-pulse'
+                                  : 'bg-slate-400'
+                              }`}
                           />
                           <span
                             className={
                               item.status === 'Active'
                                 ? 'text-emerald-600 dark:text-emerald-400'
                                 : item.status === 'Trial'
-                                ? 'text-amber-600 dark:text-amber-400'
-                                : item.status === 'Past Due'
-                                ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                                : 'text-[var(--muted)]'
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : item.status === 'Past Due'
+                                    ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                    : 'text-[var(--muted)]'
                             }
                           >
                             {item.status}
