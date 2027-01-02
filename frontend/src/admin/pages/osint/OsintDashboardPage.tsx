@@ -693,11 +693,10 @@ export const OsintDashboardPage: React.FC = () => {
             disabled={action.disabled}
             title={action.title}
             onClick={action.onClick}
-            className={`p-3 rounded-xl bg-[var(--panel)] border border-[var(--line)] shadow-sm text-center transition-all flex flex-col items-center justify-center gap-1.5 group ${
-              action.disabled
-                ? 'opacity-50 cursor-not-allowed'
-                : 'hover:border-purple-500/50 hover:bg-purple-500/5'
-            }`}
+            className={`p-3 rounded-xl bg-[var(--panel)] border border-[var(--line)] shadow-sm text-center transition-all flex flex-col items-center justify-center gap-1.5 group ${action.disabled
+              ? 'opacity-50 cursor-not-allowed'
+              : 'hover:border-purple-500/50 hover:bg-purple-500/5'
+              }`}
           >
             <div className="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 flex items-center justify-center">
               <action.icon className="w-3.5 h-3.5" />

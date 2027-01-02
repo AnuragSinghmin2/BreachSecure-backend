@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -95,11 +95,282 @@ const landingPlans = [
   },
 ];
 
+const DEMO_STAT_TARGETS = {
+  totalAlerts: 1248,
+  highRiskAlerts: 142,
+  monitoredAssets: 2430,
+  resolvedAlerts: 1036,
+};
+
+const INTEGRATED_DATA_SOURCES = [
+  {
+    name: 'Have I Been Pwned',
+    attribution: 'CC BY 4.0',
+    href: 'https://haveibeenpwned.com',
+  },
+  {
+    name: 'XposedOrNot',
+    attribution: 'Public Breach API',
+    href: 'https://xposedornot.com',
+  },
+  {
+    name: 'Pwned Passwords',
+    attribution: 'k-Anonymity Range (CC BY 4.0)',
+    href: 'https://haveibeenpwned.com/Passwords',
+  },
+  {
+    name: 'crt.sh',
+    attribution: 'Certificate Transparency',
+    href: 'https://crt.sh',
+  },
+  {
+    name: 'psbdmp',
+    attribution: 'Public Paste Index',
+    href: 'https://psbdmp.ws',
+  },
+  {
+    name: 'RDAP.org',
+    attribution: 'Domain & IP Registry',
+    href: 'https://rdap.org',
+  },
+];
+
 export const LandingPage: React.FC = () => {
   const [annualBilling, setAnnualBilling] = useState(false);
+  const landingRootRef = useRef<HTMLDivElement | null>(null);
+  const heroVisualRef = useRef<HTMLDivElement | null>(null);
+  const featuresSectionRef = useRef<HTMLElement | null>(null);
+
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+  const [isTabVisible, setIsTabVisible] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return true;
+    return document.visibilityState !== 'hidden';
+  });
+  const [isHeroVisualInView, setIsHeroVisualInView] = useState<boolean>(true);
+  const [loopCycle, setLoopCycle] = useState<number>(0);
+  const [featuresState, setFeaturesState] = useState<'pending' | 'visible'>('visible');
+  const [featuresSettled, setFeaturesSettled] = useState<boolean>(false);
+  const featuresRevealedRef = useRef<boolean>(false);
+
+  const [demoCounts, setDemoCounts] = useState(() =>
+    prefersReducedMotion
+      ? DEMO_STAT_TARGETS
+      : { totalAlerts: 0, highRiskAlerts: 0, monitoredAssets: 0, resolvedAlerts: 0 }
+  );
+  const countDoneRef = useRef<boolean>(false);
+
+  const isHeroVisualActive = !prefersReducedMotion && isHeroVisualInView && isTabVisible;
+
+  useEffect(() => {
+    const root = landingRootRef.current;
+    if (!root) return;
+
+    const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-scroll-card]'));
+    if (cards.length === 0) return;
+
+    const settleTimers: number[] = [];
+
+    const markVisible = (el: HTMLElement) => {
+      if (el.getAttribute('data-scroll-card') === 'visible' && el.getAttribute('data-scroll-settled') === 'true') {
+        return;
+      }
+      el.setAttribute('data-scroll-card', 'visible');
+      const delayMs = parseInt(el.getAttribute('data-card-delay') || '0', 10) || 0;
+      const timer = window.setTimeout(() => {
+        el.setAttribute('data-scroll-settled', 'true');
+      }, 650 + delayMs);
+      settleTimers.push(timer);
+    };
+
+    if (prefersReducedMotion || typeof IntersectionObserver === 'undefined') {
+      cards.forEach((card) => {
+        card.setAttribute('data-scroll-card', 'visible');
+        card.setAttribute('data-scroll-settled', 'true');
+      });
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            markVisible(entry.target as HTMLElement);
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -30px 0px' }
+    );
+
+    cards.forEach((card) => {
+      const rect = card.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.94) {
+        markVisible(card);
+      } else {
+        card.setAttribute('data-scroll-card', 'hidden');
+        card.setAttribute('data-scroll-settled', 'false');
+        observer.observe(card);
+      }
+    });
+
+    const onScrollFallback = () => {
+      cards.forEach((card) => {
+        if (
+          card.getAttribute('data-scroll-card') === 'hidden' &&
+          card.getBoundingClientRect().top < window.innerHeight * 0.96
+        ) {
+          markVisible(card);
+          observer.unobserve(card);
+        }
+      });
+    };
+    window.addEventListener('scroll', onScrollFallback, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', onScrollFallback);
+      settleTimers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [prefersReducedMotion]);
+
+  useEffect(() => {
+    if (featuresRevealedRef.current) return;
+    const el = featuresSectionRef.current;
+
+    if (prefersReducedMotion || typeof IntersectionObserver === 'undefined' || !el) {
+      featuresRevealedRef.current = true;
+      setFeaturesState('visible');
+      setFeaturesSettled(true);
+      return;
+    }
+
+    let settleTimer = 0;
+    const revealOnce = () => {
+      if (featuresRevealedRef.current) return;
+      featuresRevealedRef.current = true;
+      setFeaturesState('visible');
+      settleTimer = window.setTimeout(() => {
+        setFeaturesSettled(true);
+      }, 1400);
+    };
+
+    if (el.getBoundingClientRect().top < window.innerHeight * 0.92) {
+      revealOnce();
+      return () => {
+        if (settleTimer) window.clearTimeout(settleTimer);
+      };
+    }
+
+    setFeaturesState('pending');
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          revealOnce();
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.08 }
+    );
+    observer.observe(el);
+
+    const onScrollFallback = () => {
+      if (!featuresRevealedRef.current && el.getBoundingClientRect().top < window.innerHeight * 0.95) {
+        revealOnce();
+        observer.disconnect();
+      }
+    };
+    window.addEventListener('scroll', onScrollFallback, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', onScrollFallback);
+      if (settleTimer) window.clearTimeout(settleTimer);
+    };
+  }, [prefersReducedMotion]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    setPrefersReducedMotion(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisibilityChange = () => {
+      setIsTabVisible(document.visibilityState !== 'hidden');
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    const el = heroVisualRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsHeroVisualInView(entry.isIntersecting);
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      countDoneRef.current = true;
+      setDemoCounts(DEMO_STAT_TARGETS);
+      return;
+    }
+    if (countDoneRef.current || !isHeroVisualActive) return;
+
+    let rafId = 0;
+    const durationMs = 1350;
+    const startTime = performance.now();
+
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDemoCounts({
+        totalAlerts: Math.round(DEMO_STAT_TARGETS.totalAlerts * eased),
+        highRiskAlerts: Math.round(DEMO_STAT_TARGETS.highRiskAlerts * eased),
+        monitoredAssets: Math.round(DEMO_STAT_TARGETS.monitoredAssets * eased),
+        resolvedAlerts: Math.round(DEMO_STAT_TARGETS.resolvedAlerts * eased),
+      });
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        countDoneRef.current = true;
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [prefersReducedMotion, isHeroVisualActive]);
+
+  useEffect(() => {
+    if (!isHeroVisualActive) return;
+    const timer = window.setInterval(() => {
+      setLoopCycle((prev) => prev + 1);
+    }, 9000);
+    return () => window.clearInterval(timer);
+  }, [isHeroVisualActive]);
 
   return (
-    <div className="landing-page relative overflow-hidden pb-20 bg-[#030712] text-white">
+    <div ref={landingRootRef} className="landing-page relative overflow-hidden pb-20 bg-[#030712] text-white">
       {/* ------------------------------------------------------------- */}
       {/* 1. HERO SECTION                                               */}
       {/* ------------------------------------------------------------- */}
@@ -110,26 +381,26 @@ export const LandingPage: React.FC = () => {
             {/* Left Column: Hero Text & CTAs */}
             <div className="landing-copy space-y-6 sm:space-y-8 z-10">
               {/* Eyebrow Pill */}
-              <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full border border-purple-500/30 bg-purple-950/20 text-purple-300 text-[11px] font-mono font-semibold tracking-wider uppercase">
+              <div className="hero-fade-item hero-fade-delay-1 inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full border border-purple-500/30 bg-purple-950/20 text-purple-300 text-[11px] font-mono font-semibold tracking-wider uppercase">
                 <Zap className="h-3.5 w-3.5 text-purple-400 fill-purple-400/20" />
                 <span>AI-POWERED BREACH & LEAK INTELLIGENCE</span>
               </div>
 
               {/* Headline */}
               <h1 className="text-4xl sm:text-6xl xl:text-7xl font-extrabold tracking-tight text-white leading-[1.05]">
-                See Threats.<br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 via-purple-400 to-fuchsia-400">Stop</span><br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 via-purple-400 to-fuchsia-400">Breaches.</span><br />
-                Stay Secure.
+                <span className="inline-block hero-fade-item hero-fade-delay-2">See Threats.</span><br />
+                <span className="inline-block hero-fade-item hero-fade-delay-3 text-transparent bg-clip-text bg-gradient-to-r from-violet-400 via-purple-400 to-fuchsia-400">Stop</span><br />
+                <span className="inline-block hero-fade-item hero-fade-delay-3 text-transparent bg-clip-text bg-gradient-to-r from-violet-400 via-purple-400 to-fuchsia-400">Breaches.</span><br />
+                <span className="inline-block hero-fade-item hero-fade-delay-4">Stay Secure.</span>
               </h1>
 
               {/* Subtitle */}
-              <p className="text-slate-400 text-sm sm:text-base leading-relaxed max-w-lg">
+              <p className="hero-fade-item hero-fade-delay-5 text-slate-400 text-sm sm:text-base leading-relaxed max-w-lg">
                 BreachRadar monitors the dark web, detects exposed data, and delivers real-time alerts so you can protect what matters most.
               </p>
 
               {/* CTA Action Buttons */}
-              <div className="flex flex-wrap items-center gap-4 pt-1">
+              <div className="hero-fade-item hero-fade-delay-5 flex flex-wrap items-center gap-4 pt-1">
                 <Link
                   to="/register"
                   className="px-6 py-3.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 shadow-lg shadow-purple-600/35 hover:shadow-purple-600/55 border border-purple-400/40 hover:-translate-y-0.5 transition-all duration-200 inline-flex items-center space-x-2"
@@ -208,15 +479,19 @@ export const LandingPage: React.FC = () => {
             </div>
 
             {/* Right Column: Interactive Dashboard Mockup + 3D Cyber Globe (Image 1) */}
-            <div className="landing-visual relative w-full lg:min-h-[580px] flex items-center justify-center">
+            <div
+              ref={heroVisualRef}
+              data-anim-paused={!isHeroVisualActive ? 'true' : 'false'}
+              className="landing-visual relative w-full lg:min-h-[580px] flex items-center justify-center"
+            >
               {/* Background Cyber Globe Mesh & Nebula Glow */}
               <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-[340px] sm:w-[420px] h-[340px] sm:h-[420px] rounded-full pointer-events-none -z-10">
                 {/* Nebula radial core */}
                 <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-purple-600/20 via-indigo-600/20 to-blue-500/10 blur-3xl animate-pulse" />
                 {/* Orbital wireframe rings */}
-                <div className="absolute inset-4 rounded-full border border-purple-500/20 rotate-[25deg]" />
-                <div className="absolute inset-10 rounded-full border border-indigo-500/25 -rotate-[35deg]" />
-                <div className="absolute inset-20 rounded-full border border-cyan-500/20" />
+                <div className="hero-ring-pulse-1 absolute inset-4 rounded-full border border-purple-500/20 rotate-[25deg]" />
+                <div className="hero-ring-pulse-2 absolute inset-10 rounded-full border border-indigo-500/25 -rotate-[35deg]" />
+                <div className="hero-ring-pulse-3 absolute inset-20 rounded-full border border-cyan-500/20" />
                 {/* Glowing coordinate nodes */}
                 <div className="absolute top-12 left-20 w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_12px_#c084fc]" />
                 <div className="absolute top-24 right-16 w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_12px_#38bdf8]" />
@@ -229,7 +504,7 @@ export const LandingPage: React.FC = () => {
               </div>
 
               {/* Floating Notification 1: Domain Monitoring (Top Center/Left) */}
-              <div className="absolute -top-4 sm:-top-8 left-2 sm:left-6 z-20 flex items-center space-x-3 px-3.5 py-2.5 rounded-xl bg-[#090d24]/95 border border-purple-500/30 shadow-xl shadow-black/50 backdrop-blur-md">
+              <div className="hero-float-card-1 absolute -top-4 sm:-top-8 left-2 sm:left-6 z-20 flex items-center space-x-3 px-3.5 py-2.5 rounded-xl bg-[#090d24]/95 border border-purple-500/30 shadow-xl shadow-black/50 backdrop-blur-md">
                 <span className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
                   <CheckCircle className="w-4 h-4" />
                 </span>
@@ -245,7 +520,7 @@ export const LandingPage: React.FC = () => {
               </div>
 
               {/* Floating Notification 2: Dark Web Leak Detected (Top Right) */}
-              <div className="absolute -top-2 sm:-top-6 right-0 sm:right-2 z-20 flex items-center space-x-3 px-3.5 py-2.5 rounded-xl bg-[#090d24]/95 border border-red-500/30 shadow-xl shadow-black/50 backdrop-blur-md">
+              <div className="hero-float-card-2 absolute -top-2 sm:-top-6 right-0 sm:right-2 z-20 flex items-center space-x-3 px-3.5 py-2.5 rounded-xl bg-[#090d24]/95 border border-red-500/30 shadow-xl shadow-black/50 backdrop-blur-md">
                 <span className="w-8 h-8 rounded-lg bg-red-500/15 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-4 h-4" />
                 </span>
@@ -260,7 +535,7 @@ export const LandingPage: React.FC = () => {
               </div>
 
               {/* Floating Notification 3: Exposed Credential (Right Middle) */}
-              <div className="absolute top-28 sm:top-24 -right-2 sm:-right-4 z-20 flex items-center space-x-3 px-3.5 py-2 rounded-xl bg-[#090d24]/95 border border-amber-500/30 shadow-xl shadow-black/50 backdrop-blur-md">
+              <div className="hero-float-card-3 absolute top-28 sm:top-24 -right-2 sm:-right-4 z-20 flex items-center space-x-3 px-3.5 py-2 rounded-xl bg-[#090d24]/95 border border-amber-500/30 shadow-xl shadow-black/50 backdrop-blur-md">
                 <span className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
                   <LockKeyhole className="w-3.5 h-3.5" />
                 </span>
@@ -344,7 +619,7 @@ export const LandingPage: React.FC = () => {
                       </div>
                       <div className="flex items-center space-x-2 sm:space-x-3 text-[10px]">
                         <span className="flex items-center space-x-1 text-emerald-400 font-mono font-medium">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 hero-live-dot" />
                           <span>LIVE MONITORING</span>
                         </span>
                         <div className="flex items-center space-x-1 text-slate-300 font-medium bg-slate-900/80 px-2 py-0.5 rounded border border-slate-800">
@@ -360,7 +635,7 @@ export const LandingPage: React.FC = () => {
                       <div className="p-2.5 rounded-xl bg-[#090d22] border border-purple-900/25">
                         <div className="text-[9px] text-slate-400 font-medium">Total Alerts</div>
                         <div className="text-base sm:text-lg font-extrabold text-white mt-0.5 flex items-center justify-between">
-                          <span>1,248</span>
+                          <span className="tabular-nums">{demoCounts.totalAlerts.toLocaleString('en-US')}</span>
                           <span className="w-2 h-2 rounded-full bg-purple-500 shadow-[0_0_6px_#a855f7]" />
                         </div>
                         <div className="text-[9px] text-emerald-400 font-semibold mt-0.5">
@@ -372,7 +647,7 @@ export const LandingPage: React.FC = () => {
                       <div className="p-2.5 rounded-xl bg-[#090d22] border border-purple-900/25">
                         <div className="text-[9px] text-slate-400 font-medium">High-Risk Alerts</div>
                         <div className="text-base sm:text-lg font-extrabold text-white mt-0.5 flex items-center justify-between">
-                          <span>142</span>
+                          <span className="tabular-nums">{demoCounts.highRiskAlerts.toLocaleString('en-US')}</span>
                           <span className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_6px_#ef4444]" />
                         </div>
                         <div className="text-[9px] text-red-400 font-semibold mt-0.5">
@@ -384,7 +659,7 @@ export const LandingPage: React.FC = () => {
                       <div className="p-2.5 rounded-xl bg-[#090d22] border border-purple-900/25">
                         <div className="text-[9px] text-slate-400 font-medium">Monitored Assets</div>
                         <div className="text-base sm:text-lg font-extrabold text-white mt-0.5 flex items-center justify-between">
-                          <span>2,430</span>
+                          <span className="tabular-nums">{demoCounts.monitoredAssets.toLocaleString('en-US')}</span>
                           <span className="w-2 h-2 rounded-full bg-cyan-500 shadow-[0_0_6px_#06b6d4]" />
                         </div>
                         <div className="text-[9px] text-emerald-400 font-semibold mt-0.5">
@@ -396,7 +671,7 @@ export const LandingPage: React.FC = () => {
                       <div className="p-2.5 rounded-xl bg-[#090d22] border border-purple-900/25">
                         <div className="text-[9px] text-slate-400 font-medium">Resolved Alerts</div>
                         <div className="text-base sm:text-lg font-extrabold text-white mt-0.5 flex items-center justify-between">
-                          <span>1,036</span>
+                          <span className="tabular-nums">{demoCounts.resolvedAlerts.toLocaleString('en-US')}</span>
                           <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_#10b981]" />
                         </div>
                         <div className="text-[9px] text-emerald-400 font-semibold mt-0.5">
@@ -406,7 +681,11 @@ export const LandingPage: React.FC = () => {
                     </div>
 
                     {/* Chart & Risk Sources Split matching Image 1 */}
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+                    <div
+                      className={`grid grid-cols-1 md:grid-cols-12 gap-3 pt-1 ${
+                        loopCycle % 2 === 0 ? 'cycle-a' : 'cycle-b'
+                      }`}
+                    >
                       {/* Left: Wave Chart (7 cols) */}
                       <div className="md:col-span-7 p-3 rounded-xl bg-[#080c1f] border border-purple-900/20 flex flex-col justify-between">
                         <div className="flex items-center justify-between pb-2">
@@ -449,12 +728,15 @@ export const LandingPage: React.FC = () => {
                             <path
                               d="M 0 55 Q 30 40 60 48 T 120 30 T 180 50 T 240 22 T 320 15 L 320 80 L 0 80 Z"
                               fill="url(#purpleGrad)"
+                              className="hero-graph-fill"
                             />
                             <path
                               d="M 0 55 Q 30 40 60 48 T 120 30 T 180 50 T 240 22 T 320 15"
                               fill="none"
                               stroke="#a855f7"
                               strokeWidth="2"
+                              pathLength={1}
+                              className="hero-graph-line hero-graph-line-1"
                             />
                             {/* Cyan wave */}
                             <path
@@ -462,6 +744,8 @@ export const LandingPage: React.FC = () => {
                               fill="none"
                               stroke="#38bdf8"
                               strokeWidth="1.8"
+                              pathLength={1}
+                              className="hero-graph-line hero-graph-line-2"
                             />
                             {/* Green wave */}
                             <path
@@ -469,6 +753,8 @@ export const LandingPage: React.FC = () => {
                               fill="none"
                               stroke="#34d399"
                               strokeWidth="1.5"
+                              pathLength={1}
+                              className="hero-graph-line hero-graph-line-3"
                             />
                           </svg>
                         </div>
@@ -488,28 +774,28 @@ export const LandingPage: React.FC = () => {
                           TOP RISK SOURCES
                         </div>
                         <div className="space-y-2 text-[10px]">
-                          <div className="flex items-center justify-between py-0.5">
+                          <div className="hero-risk-row-1 flex items-center justify-between py-0.5">
                             <span className="flex items-center space-x-1.5 text-slate-300">
                               <span className="w-1.5 h-1.5 rounded-full bg-red-500 shadow-[0_0_6px_#ef4444]" />
                               <span>Dark Web</span>
                             </span>
                             <span className="font-bold text-white">142</span>
                           </div>
-                          <div className="flex items-center justify-between py-0.5">
+                          <div className="hero-risk-row-2 flex items-center justify-between py-0.5">
                             <span className="flex items-center space-x-1.5 text-slate-300">
                               <span className="w-1.5 h-1.5 rounded-full bg-orange-400 shadow-[0_0_6px_#fb923c]" />
                               <span>Leaked Credentials</span>
                             </span>
                             <span className="font-bold text-white">98</span>
                           </div>
-                          <div className="flex items-center justify-between py-0.5">
+                          <div className="hero-risk-row-3 flex items-center justify-between py-0.5">
                             <span className="flex items-center space-x-1.5 text-slate-300">
                               <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_#fbbf24]" />
                               <span>Malware &amp; Phishing</span>
                             </span>
                             <span className="font-bold text-white">76</span>
                           </div>
-                          <div className="flex items-center justify-between py-0.5">
+                          <div className="hero-risk-row-4 flex items-center justify-between py-0.5">
                             <span className="flex items-center space-x-1.5 text-slate-300">
                               <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_6px_#38bdf8]" />
                               <span>Exposed Data</span>
@@ -532,58 +818,135 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* ------------------------------------------------------------- */}
-      {/* 2. TRUSTED BY LEADING ORGANIZATIONS (Image 1)                 */}
+      {/* 1.5 PLATFORM DEMO SECTION (Text Left + Video Right)           */}
       {/* ------------------------------------------------------------- */}
-      <section className="py-12 border-y border-purple-950/40 bg-[#02050f]/60 relative">
+      <section className="py-16 sm:py-24 border-t border-purple-950/40 bg-[#030712] relative">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            {/* Left Column: Walkthrough Copy & Highlights */}
+            <div
+              data-scroll-card="visible"
+              data-card-delay="0"
+              className="scroll-card-reveal lg:col-span-5 space-y-6"
+            >
+              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full border border-purple-500/30 bg-purple-950/25 text-purple-300 text-[11px] font-mono font-semibold tracking-wider uppercase">
+                <Activity className="w-3.5 h-3.5 text-purple-400" />
+                <span>PLATFORM DEMO</span>
+              </div>
+
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight">
+                Watch <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 via-purple-400 to-fuchsia-400">BreachRadar</span> in Action
+              </h2>
+
+              <p className="text-slate-400 text-sm sm:text-base leading-relaxed">
+                See how teams search exposed emails, verify domain DNS security posture, and monitor encrypted watchlist assets from a single command center.
+              </p>
+
+              <ul className="space-y-3 text-xs sm:text-sm text-slate-300">
+                <li className="flex items-start space-x-2.5">
+                  <CheckCircle className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                  <span>Lookup breaches across Have I Been Pwned (CC BY 4.0) &amp; XposedOrNot</span>
+                </li>
+                <li className="flex items-start space-x-2.5">
+                  <CheckCircle className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                  <span>Inspect domain SPF, DMARC, and DKIM posture alongside paste feeds</span>
+                </li>
+                <li className="flex items-start space-x-2.5">
+                  <CheckCircle className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                  <span>Triage watchlist alerts, trigger Slack/HMAC webhooks &amp; export reports</span>
+                </li>
+              </ul>
+
+              <div className="pt-2">
+                <Link
+                  to="/register"
+                  className="px-5 py-3 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 shadow-lg shadow-purple-600/35 border border-purple-400/40 hover:-translate-y-0.5 transition-all duration-200 inline-flex items-center space-x-2"
+                >
+                  <span>Try BreachRadar Free</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+
+            {/* Right Column: Demo Video Player */}
+            <div
+              data-scroll-card="visible"
+              data-card-delay="100"
+              className="scroll-card-reveal lg:col-span-7"
+            >
+              <div className="rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-500/35 shadow-[0_20px_60px_rgba(0,0,0,0.75),0_0_40px_rgba(124,58,237,0.16)] overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#050818] border-b border-slate-800/80">
+                  <div className="flex items-center space-x-2 text-[11px] font-mono text-slate-300">
+                    <span className="w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_8px_#c084fc]" />
+                    <span>BreachRadar Walkthrough</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-purple-300/80 px-2 py-0.5 rounded bg-purple-950/60 border border-purple-500/25">
+                    DEMO PREVIEW
+                  </span>
+                </div>
+                <div className="p-2 sm:p-3 bg-[#030612]">
+                  <video
+                    src="/videos/breachradar-demo.mp4"
+                    controls
+                    muted
+                    loop
+                    playsInline
+                    autoPlay={!prefersReducedMotion}
+                    preload="metadata"
+                    aria-label="BreachRadar platform demo video"
+                    className="w-full h-auto rounded-xl bg-black block aspect-video object-cover"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------- */}
+      {/* 2. BREACH DATA SOURCES                                        */}
+      {/* ------------------------------------------------------------- */}
+      <section className="py-12 border-y border-purple-950/40 bg-[#02050f]/60 relative overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
           <p className="text-[11px] font-mono font-bold text-purple-400/90 tracking-widest uppercase">
-            TRUSTED BY LEADING ORGANIZATIONS WORLDWIDE
+            BREACH DATA SOURCES
           </p>
 
-          <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-14 md:gap-16 opacity-75 grayscale hover:grayscale-0 transition-all duration-300">
-            {/* Microsoft */}
-            <div className="flex items-center space-x-2 text-slate-300 font-bold text-base hover:text-white transition-colors">
-              <div className="grid grid-cols-2 gap-0.5 w-4 h-4">
-                <div className="bg-[#f25022] w-1.5 h-1.5 rounded-[1px]" />
-                <div className="bg-[#7fba00] w-1.5 h-1.5 rounded-[1px]" />
-                <div className="bg-[#00a4ef] w-1.5 h-1.5 rounded-[1px]" />
-                <div className="bg-[#ffb900] w-1.5 h-1.5 rounded-[1px]" />
+          <div className="sources-marquee" role="region" aria-label="Integrated breach data sources">
+            <div className="sources-marquee-track">
+              <div className="sources-marquee-primary flex shrink-0 items-center gap-8 sm:gap-14 md:gap-16 pr-8 sm:pr-14 md:pr-16">
+                {INTEGRATED_DATA_SOURCES.map((source) => (
+                  <a
+                    key={source.name}
+                    href={source.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-baseline space-x-2 text-slate-300 hover:text-white transition-colors whitespace-nowrap focus:outline-none focus-visible:text-white"
+                  >
+                    <span className="font-bold text-base tracking-tight">{source.name}</span>
+                    <span className="text-[11px] font-mono text-slate-400">{source.attribution}</span>
+                  </a>
+                ))}
               </div>
-              <span>Microsoft</span>
-            </div>
 
-            {/* AWS */}
-            <div className="text-slate-300 font-extrabold text-lg tracking-wider hover:text-white transition-colors flex items-center space-x-1">
-              <span>aws</span>
-              <span className="text-amber-400 text-xs">▲</span>
-            </div>
-
-            {/* Google Cloud */}
-            <div className="flex items-center space-x-1.5 text-slate-300 font-semibold text-base hover:text-white transition-colors">
-              <span className="text-cyan-400 font-black">G</span>
-              <span>Google Cloud</span>
-            </div>
-
-            {/* Oracle */}
-            <div className="text-slate-300 font-black text-base tracking-widest text-[#f80000] hover:brightness-125 transition-colors">
-              ORACLE
-            </div>
-
-            {/* IBM */}
-            <div className="text-slate-300 font-mono font-black text-lg tracking-wider hover:text-white transition-colors">
-              IBM
-            </div>
-
-            {/* Palo Alto */}
-            <div className="text-slate-300 font-semibold text-base tracking-tight hover:text-white transition-colors flex items-center space-x-1">
-              <span className="text-amber-500 font-bold">palo</span>
-              <span>alto</span>
-            </div>
-
-            {/* Cloudflare */}
-            <div className="flex items-center space-x-1.5 text-slate-300 font-bold text-base hover:text-white transition-colors">
-              <span className="text-amber-500">☁</span>
-              <span>CLOUDFLARE</span>
+              <div
+                className="sources-marquee-duplicate flex shrink-0 items-center gap-8 sm:gap-14 md:gap-16 pr-8 sm:pr-14 md:pr-16"
+                aria-hidden="true"
+              >
+                {INTEGRATED_DATA_SOURCES.map((source) => (
+                  <a
+                    key={`dup-${source.name}`}
+                    href={source.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    tabIndex={-1}
+                    className="inline-flex items-baseline space-x-2 text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    <span className="font-bold text-base tracking-tight">{source.name}</span>
+                    <span className="text-[11px] font-mono text-slate-400">{source.attribution}</span>
+                  </a>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -592,14 +955,19 @@ export const LandingPage: React.FC = () => {
       {/* ------------------------------------------------------------- */}
       {/* 3. POWERFUL FEATURES (Image 1)                                */}
       {/* ------------------------------------------------------------- */}
-      <section className="py-20 sm:py-28 relative">
+      <section
+        ref={featuresSectionRef}
+        data-features-state={featuresState}
+        data-features-settled={featuresSettled ? 'true' : 'false'}
+        className="features-section py-20 sm:py-28 relative"
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           {/* Header */}
           <div className="text-center max-w-2xl mx-auto space-y-3">
-            <p className="text-[11px] font-mono font-bold text-purple-400 uppercase tracking-widest">
+            <p className="features-reveal features-delay-0 text-[11px] font-mono font-bold text-purple-400 uppercase tracking-widest">
               POWERFUL FEATURES. REAL PROTECTION.
             </p>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight">
+            <h2 className="features-reveal features-delay-1 text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight">
               Everything You Need to Stay Ahead
             </h2>
           </div>
@@ -607,10 +975,10 @@ export const LandingPage: React.FC = () => {
           {/* 6 Cards Grid matching Image 1 */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {/* Feature 1 */}
-            <div className="group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 hover:border-purple-500/50 shadow-xl hover:shadow-purple-600/10 transition-all duration-300 flex flex-col justify-between hover:-translate-y-1">
+            <div data-scroll-card="visible" data-card-delay="0" className="scroll-card-reveal feature-card group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 shadow-xl flex flex-col justify-between">
               <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:scale-110 group-hover:border-purple-400 transition-all">
-                  <Radar className="w-6 h-6 stroke-[1.8]" />
+                <div className="feature-card-icon w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:border-purple-400">
+                  <Radar className="feature-icon-radar w-6 h-6 stroke-[1.8]" />
                 </div>
                 <h3 className="text-lg font-bold text-white group-hover:text-purple-300 transition-colors">
                   Dark Web Monitoring
@@ -625,16 +993,16 @@ export const LandingPage: React.FC = () => {
                   className="text-xs font-mono font-bold text-purple-400 group-hover:text-purple-300 inline-flex items-center space-x-1"
                 >
                   <span>LEARN MORE</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
                 </Link>
               </div>
             </div>
 
             {/* Feature 2 */}
-            <div className="group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 hover:border-purple-500/50 shadow-xl hover:shadow-purple-600/10 transition-all duration-300 flex flex-col justify-between hover:-translate-y-1">
+            <div data-scroll-card="visible" data-card-delay="100" className="scroll-card-reveal feature-card group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 shadow-xl flex flex-col justify-between">
               <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:scale-110 group-hover:border-purple-400 transition-all">
-                  <BellRing className="w-6 h-6 stroke-[1.8]" />
+                <div className="feature-card-icon w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:border-purple-400">
+                  <BellRing className="feature-icon-bell w-6 h-6 stroke-[1.8]" />
                 </div>
                 <h3 className="text-lg font-bold text-white group-hover:text-purple-300 transition-colors">
                   Real-Time Alerts
@@ -649,15 +1017,15 @@ export const LandingPage: React.FC = () => {
                   className="text-xs font-mono font-bold text-purple-400 group-hover:text-purple-300 inline-flex items-center space-x-1"
                 >
                   <span>LEARN MORE</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
                 </Link>
               </div>
             </div>
 
             {/* Feature 3 */}
-            <div className="group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 hover:border-purple-500/50 shadow-xl hover:shadow-purple-600/10 transition-all duration-300 flex flex-col justify-between hover:-translate-y-1">
+            <div data-scroll-card="visible" data-card-delay="200" className="scroll-card-reveal feature-card group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 shadow-xl flex flex-col justify-between">
               <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:scale-110 group-hover:border-purple-400 transition-all">
+                <div className="feature-card-icon feature-icon-glow w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:border-purple-400">
                   <BrainCircuit className="w-6 h-6 stroke-[1.8]" />
                 </div>
                 <h3 className="text-lg font-bold text-white group-hover:text-purple-300 transition-colors">
@@ -673,15 +1041,15 @@ export const LandingPage: React.FC = () => {
                   className="text-xs font-mono font-bold text-purple-400 group-hover:text-purple-300 inline-flex items-center space-x-1"
                 >
                   <span>LEARN MORE</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
                 </Link>
               </div>
             </div>
 
             {/* Feature 4 */}
-            <div className="group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 hover:border-purple-500/50 shadow-xl hover:shadow-purple-600/10 transition-all duration-300 flex flex-col justify-between hover:-translate-y-1">
+            <div data-scroll-card="visible" data-card-delay="0" className="scroll-card-reveal feature-card group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 shadow-xl flex flex-col justify-between">
               <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:scale-110 group-hover:border-purple-400 transition-all">
+                <div className="feature-card-icon feature-icon-glow feature-icon-glow-2 w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:border-purple-400">
                   <TrendingUp className="w-6 h-6 stroke-[1.8]" />
                 </div>
                 <h3 className="text-lg font-bold text-white group-hover:text-purple-300 transition-colors">
@@ -697,15 +1065,15 @@ export const LandingPage: React.FC = () => {
                   className="text-xs font-mono font-bold text-purple-400 group-hover:text-purple-300 inline-flex items-center space-x-1"
                 >
                   <span>LEARN MORE</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
                 </Link>
               </div>
             </div>
 
             {/* Feature 5 */}
-            <div className="group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 hover:border-purple-500/50 shadow-xl hover:shadow-purple-600/10 transition-all duration-300 flex flex-col justify-between hover:-translate-y-1">
+            <div data-scroll-card="visible" data-card-delay="100" className="scroll-card-reveal feature-card group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 shadow-xl flex flex-col justify-between">
               <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:scale-110 group-hover:border-purple-400 transition-all">
+                <div className="feature-card-icon feature-icon-glow feature-icon-glow-3 w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:border-purple-400">
                   <Server className="w-6 h-6 stroke-[1.8]" />
                 </div>
                 <h3 className="text-lg font-bold text-white group-hover:text-purple-300 transition-colors">
@@ -721,15 +1089,15 @@ export const LandingPage: React.FC = () => {
                   className="text-xs font-mono font-bold text-purple-400 group-hover:text-purple-300 inline-flex items-center space-x-1"
                 >
                   <span>LEARN MORE</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
                 </Link>
               </div>
             </div>
 
             {/* Feature 6 */}
-            <div className="group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 hover:border-purple-500/50 shadow-xl hover:shadow-purple-600/10 transition-all duration-300 flex flex-col justify-between hover:-translate-y-1">
+            <div data-scroll-card="visible" data-card-delay="200" className="scroll-card-reveal feature-card group relative p-7 rounded-2xl bg-gradient-to-b from-[#0b0f2a] to-[#060818] border border-purple-900/30 shadow-xl flex flex-col justify-between">
               <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:scale-110 group-hover:border-purple-400 transition-all">
+                <div className="feature-card-icon feature-icon-glow feature-icon-glow-4 w-12 h-12 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-400 group-hover:border-purple-400">
                   <Workflow className="w-6 h-6 stroke-[1.8]" />
                 </div>
                 <h3 className="text-lg font-bold text-white group-hover:text-purple-300 transition-colors">
@@ -745,7 +1113,7 @@ export const LandingPage: React.FC = () => {
                   className="text-xs font-mono font-bold text-purple-400 group-hover:text-purple-300 inline-flex items-center space-x-1"
                 >
                   <span>LEARN MORE</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-200" />
                 </Link>
               </div>
             </div>
@@ -804,7 +1172,7 @@ export const LandingPage: React.FC = () => {
 
           {/* 4 Cards Grid matching Image 2 */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
-            {landingPlans.map((plan) => {
+            {landingPlans.map((plan, index) => {
               const price =
                 plan.monthlyPrice === null
                   ? null
@@ -815,9 +1183,11 @@ export const LandingPage: React.FC = () => {
               return (
                 <div
                   key={plan.name}
-                  className={`relative rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 ${
+                  data-scroll-card="visible"
+                  data-card-delay={String((index % 4) * 100)}
+                  className={`scroll-card-reveal relative rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 ${
                     plan.popular
-                      ? 'bg-gradient-to-b from-[#131038] to-[#080c20] border-2 border-purple-500 shadow-[0_0_35px_rgba(147,51,234,0.25)] hover:shadow-[0_0_45px_rgba(147,51,234,0.35)] -translate-y-1'
+                      ? 'pricing-popular-card bg-gradient-to-b from-[#131038] to-[#080c20] border-2 border-purple-500 shadow-[0_0_35px_rgba(147,51,234,0.25)] hover:shadow-[0_0_45px_rgba(147,51,234,0.35)] -translate-y-1'
                       : 'bg-gradient-to-b from-[#0a0e28] to-[#050819] border border-purple-900/30 hover:border-purple-500/40 shadow-xl'
                   }`}
                 >
@@ -885,7 +1255,7 @@ export const LandingPage: React.FC = () => {
           </div>
 
           {/* 4 Guarantees / Proof Points Row matching Image 2 */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 p-5 rounded-2xl bg-[#080c20]/80 border border-purple-900/30">
+          <div data-scroll-card="visible" data-card-delay="0" className="scroll-card-reveal grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 p-5 rounded-2xl bg-[#080c20]/80 border border-purple-900/30">
             <div className="flex items-center space-x-3.5 p-2">
               <span className="w-10 h-10 rounded-xl bg-purple-950/60 border border-purple-500/30 text-purple-400 flex items-center justify-center shrink-0 shadow-md">
                 <Sparkles className="w-5 h-5 stroke-[1.8]" />
@@ -928,7 +1298,7 @@ export const LandingPage: React.FC = () => {
           </div>
 
           {/* 6 Platform Metrics Row matching Image 2 */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 p-5 rounded-2xl bg-[#080c20]/90 border border-purple-900/30">
+          <div data-scroll-card="visible" data-card-delay="100" className="scroll-card-reveal grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 p-5 rounded-2xl bg-[#080c20]/90 border border-purple-900/30">
             <div className="flex items-center space-x-3 p-2">
               <span className="w-9 h-9 rounded-xl bg-purple-950/60 border border-purple-500/30 text-purple-400 flex items-center justify-center shrink-0">
                 <Server className="w-4 h-4" />
@@ -997,7 +1367,7 @@ export const LandingPage: React.FC = () => {
       {/* ------------------------------------------------------------- */}
       <section className="py-12 relative">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="relative rounded-3xl p-8 sm:p-12 lg:p-14 bg-gradient-to-r from-[#140e38] via-[#0f1133] to-[#120e36] border border-purple-500/40 shadow-[0_20px_60px_rgba(0,0,0,0.6),0_0_40px_rgba(147,51,234,0.15)] overflow-hidden">
+          <div data-scroll-card="visible" data-card-delay="0" className="scroll-card-reveal relative rounded-3xl p-8 sm:p-12 lg:p-14 bg-gradient-to-r from-[#140e38] via-[#0f1133] to-[#120e36] border border-purple-500/40 shadow-[0_20px_60px_rgba(0,0,0,0.6),0_0_40px_rgba(147,51,234,0.15)] overflow-hidden">
             {/* Ambient Purple Glow */}
             <div className="absolute top-0 right-0 w-[450px] h-[450px] bg-purple-600/15 blur-[120px] rounded-full pointer-events-none" />
 
